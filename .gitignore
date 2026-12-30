@@ -1,0 +1,11 @@
+# Godot
+.godot/
+*.import.tmp
+build/
+export/
+*.translation
+# tools
+node_modules/
+# door Godot uit nimbus.glb gehaald (bij het importeren opnieuw gemaakt)
+modellen/nimbus_*.png
+modellen/nimbus_*.png.import

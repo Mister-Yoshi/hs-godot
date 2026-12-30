@@ -1,0 +1,99 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/route.gd" id="1_route"]
+[ext_resource type="Script" path="res://scripts/kijken.gd" id="2_kijk"]
+[ext_resource type="PackedScene" path="res://modellen/nimbus.glb" id="3_nimbus"]
+
+[sub_resource type="PhysicalSkyMaterial" id="lucht_ochtend"]
+rayleigh_coefficient = 2.0
+rayleigh_color = Color(0.3, 0.4, 0.68, 1)
+mie_coefficient = 0.006
+mie_eccentricity = 0.86
+mie_color = Color(0.95, 0.72, 0.52, 1)
+turbidity = 6.0
+sun_disk_scale = 1.4
+ground_color = Color(0.22, 0.25, 0.2, 1)
+energy_multiplier = 1.2
+
+[sub_resource type="Sky" id="lucht"]
+sky_material = SubResource("lucht_ochtend")
+
+[sub_resource type="Environment" id="ochtend"]
+background_mode = 2
+sky = SubResource("lucht")
+ambient_light_source = 3
+reflected_light_source = 2
+tonemap_mode = 4
+tonemap_exposure = 1.1
+ssao_enabled = true
+sdfgi_enabled = true
+sdfgi_use_occlusion = true
+glow_enabled = true
+glow_intensity = 0.5
+glow_bloom = 0.05
+fog_enabled = true
+fog_light_color = Color(0.7, 0.77, 0.88, 1)
+fog_sun_scatter = 0.2
+fog_density = 0.0006
+fog_aerial_perspective = 0.5
+fog_sky_affect = 0.25
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.006
+volumetric_fog_albedo = Color(0.95, 0.9, 0.85, 1)
+volumetric_fog_length = 180.0
+volumetric_fog_sky_affect = 0.0
+
+[sub_resource type="LabelSettings" id="info_stijl"]
+font_size = 18
+outline_size = 6
+outline_color = Color(0.02, 0.04, 0.09, 0.85)
+
+[node name="Rutledge" type="Node3D"]
+
+[node name="Omgeving" type="WorldEnvironment" parent="."]
+environment = SubResource("ochtend")
+
+[node name="Zon" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-6, 128, 0)
+light_color = Color(1, 0.8, 0.6, 1)
+light_energy = 1.8
+shadow_enabled = true
+directional_shadow_max_distance = 400.0
+directional_shadow_blend_splits = true
+
+[node name="Route" type="Node3D" parent="."]
+script = ExtResource("1_route")
+
+[node name="Trein" type="Node3D" parent="."]
+position = Vector3(0, 0.16, -0.05)
+
+[node name="Nimbus" parent="Trein" instance=ExtResource("3_nimbus")]
+rotation_degrees = Vector3(0, 180, 0)
+
+[node name="Bok" type="Camera3D" parent="Trein"]
+position = Vector3(-3.2, 3.25, -0.55)
+rotation_degrees = Vector3(-3, -90, 0)
+fov = 70.0
+near = 0.1
+far = 6000.0
+
+[node name="Perroncamera" type="Camera3D" parent="."]
+position = Vector3(32, 2.35, -4.2)
+rotation_degrees = Vector3(-2, 103, 0)
+fov = 50.0
+far = 6000.0
+
+[node name="Scherm" type="CanvasLayer" parent="."]
+
+[node name="Info" type="Label" parent="Scherm"]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 900.0
+offset_bottom = 80.0
+label_settings = SubResource("info_stijl")
+
+[node name="Kijken" type="Node3D" parent="." node_paths=PackedStringArray("bok", "perron", "info")]
+script = ExtResource("2_kijk")
+bok = NodePath("../Trein/Bok")
+perron = NodePath("../Perroncamera")
+info = NodePath("../Scherm/Info")

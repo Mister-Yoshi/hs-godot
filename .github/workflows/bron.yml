@@ -1,0 +1,11 @@
+name: Bron-controle
+on: [push, pull_request]
+jobs:
+  bron:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Geen kopie of nagebouwde DMI of HS Net
+        run: node tools/test/bron_check.mjs
