@@ -83,17 +83,17 @@ func _initialize():
 	# ---- terug naar Rutledge Centraal: kopmaken
 	ro.stroom._ruim(); ro.stroom.meteen(); t.stap(0.1)
 	var deur0 = t.deuren.filter(func(d): return d["vrij"]).size()
-	var plek0 = []; for i in [1, 8]: plek0.append(ro.stroom.stations[ro.R["stations"].size() - 1]["n"].global_transform.affine_inverse() * t.find_child("Rijtuig_%d" % i, true, false).global_transform)
+	var plek0 = []; for i in [1, 8]: plek0.append(ro.stroom.stations["s25"]["n"].global_transform.affine_inverse() * t.find_child("Rijtuig_%d" % i, true, false).global_transform)
 	bk = w.bekijk("s2"); ok(bk["kop"], "terug kan alleen met kopmaken"); w.vraag("s2"); antwoord.call()
 	ok(w.actief and w.wacht_kop and not w.vrij() and w.log[-1][1].contains("kopmaken"), w.log[-1][1])
 	ok(l.uitstappen() and l.stoel_nr() == 1, "opstaan"); ok(l.gebruik() == "instappen" and w.wacht_kop, "weer in dezelfde cabine: nog steeds geen vertrek"); l.uitstappen()
 	l.plek = t.wereldplek(202.0 - 6.6, 0.0, 0.0); l.plek.z = 1.51; ok(l.stoel_nr() == 8 and l.gebruik() == "instappen", "plaatsnemen in de achterste cabine")
 	ok(w.vrij() and t.bezet == 8 and t.voor == 8 and r.halte == 1 and r.haltes[0]["id"] == "s25", "rijtuig 8 rijdt nu voorop: " + w.log[-1][1])
-	var s0 = ro.stroom.stations[0]["n"].global_transform.affine_inverse(); var af := 0.0
+	var s0 = ro.stroom.stations["s25"]["n"].global_transform.affine_inverse(); var af := 0.0
 	for i in 2: af = maxf(af, (s0 * t.find_child("Rijtuig_%d" % [1, 8][i], true, false).global_transform).origin.distance_to(plek0[i].origin))
 	ok(af < 0.05, "de trein staat nog op precies dezelfde plek op het station (%.0f mm)" % (af * 1000.0))
 	var bok = n.get_node("Trein").find_child("Bok", true, false); var kijk = -bok.global_basis.z
-	ok(kijk.x > 0.9 and bok.global_position.distance_to(ro.punt(-5.72, r.spoor_y(-5.72), 3.09).origin) < 0.6, "de machinist kijkt in de rijrichting, vooraan")
+	ok(kijk.dot(ro.punt(0.0, 0.0, 0.0).basis.x) > 0.9 and bok.global_position.distance_to(ro.punt(-5.72, r.spoor_y(-5.72), 3.09).origin) < 0.6, "de machinist kijkt in de rijrichting, vooraan")
 	t.stap(0.1); ok(t.deuren.filter(func(d): return d["vrij"]).size() == deur0 and deur0 == 14, "deuren vrij aan de perronkant (%d)" % deur0)
 	ro.stroom._ruim(); ro.stroom.meteen(); r.bericht('{"hs3d":"route","stops":[]}'); toets(r, KEY_ENTER); r._process(2.6); st.call(5000.0, 160.0); f = 0.0
 	for i in 9:

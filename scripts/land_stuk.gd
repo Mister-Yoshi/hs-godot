@@ -83,7 +83,7 @@ func bezet(x: float, y: float, marge := 0.0) -> bool:
 	if anders.is_empty():
 		return false
 	var q := ernaast(bocht.wereld(x, y))
-	return q.x < 11.0 + marge or zak and zakt(y, q) > 0.0
+	return q.x < 14.0 + marge or zak and zakt(y, q) > 0.0
 
 
 func hoogte(x: float, y: float) -> float:

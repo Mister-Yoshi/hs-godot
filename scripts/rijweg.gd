@@ -116,8 +116,12 @@ func bekijk(naar: String) -> Dictionary:
 
 ## De andere treinen langs deze rit.
 func _verkeer() -> void:
+	var laat := {}                # wie te laat was, blijft te laat
 	if verkeer:
 		klok = verkeer.klok
+		for t in verkeer.treinen:
+			if t["uitstel"] > 0.5:
+				laat[t["rit"]["vi"]] = t["uitstel"]
 		route.stroom.wereld.verkeer = null
 		verkeer.free()
 	if _treinen.is_empty() or route.drukte <= 0.0:
@@ -125,7 +129,7 @@ func _verkeer() -> void:
 	verkeer = preload("res://scripts/verkeer.gd").new()
 	verkeer.name = "Verkeer"
 	route.add_child(verkeer)
-	verkeer.begin(rijden, route.R, _treinen, klok)
+	verkeer.begin(rijden, route.R, _treinen, klok, laat)
 	route.stroom.wereld.verkeer = verkeer
 	if dag:
 		verkeer.licht(dag.donker)
@@ -150,17 +154,23 @@ func _parkeer() -> void:
 func sporen(naar: String) -> Array:
 	if naar == "tc":
 		return range(1, g.TC_Y.size() + 1).filter(func(i): return not vloot.has(i))
-	if plaats == "tc":
-		return range(1, int(g.st[naar]["n"]) + 1)
-	return []
+	return range(1, int(g.st[naar]["n"]) + 1)
 
 
+var _keus_voor := ""
 func keus(naar: String) -> int:
 	var b := sporen(naar)
 	if b.is_empty():
 		return 0
 	if not spoor_keus in b:
-		spoor_keus = 3 if naar == "tc" and 3 in b else (8 if naar != "tc" and 8 in b else b[0])
+		spoor_keus = 0
+	if spoor_keus == 0 or naar != _keus_voor:      # nog niets gekozen: het spoor van HS Net
+		_keus_voor = naar
+		if naar == "tc" or plaats == "tc":
+			spoor_keus = 3 if naar == "tc" and 3 in b else (8 if 8 in b else b[0])
+		else:
+			var d := bekijk(naar)
+			spoor_keus = int(g.lijn(d["pad"][-2], naar)["naar"]) if d else b[0]
 	return spoor_keus
 
 
@@ -307,7 +317,7 @@ func _antwoord(b: Dictionary) -> void:
 		zeg("vl", "%s, rijweg ingesteld naar %s, spoor %d. Rangeren, hoogstens 40.%s" % [TREIN, naam(doel), spoor_keus, " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else ""])
 		return
 	var t := "%s, rijweg ingesteld naar %s" % [TREIN, naam(doel)]
-	t += ", spoor %d." % int(g.lijn(plaats, eerste)["naar"]) if eerste == doel else ". Eerste halte %s, spoor %d." % [naam(eerste), int(g.lijn(plaats, eerste)["naar"])]
+	t += ", spoor %d." % spoor_keus if eerste == doel else ". Eerste halte %s, spoor %d." % [naam(eerste), int(g.lijn(plaats, eerste)["naar"])]
 	_volgend_deel()
 	t += " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else " Goede reis."
 	zeg("vl", t)
@@ -325,7 +335,7 @@ func _volgend_deel() -> void:
 	if om:
 		af = -af
 	trein.voor = nieuw
-	var R: Dictionary = g.rangeer(deel[1] == "tc", sp, spoor_keus) if "tc" in deel else g.rit(deel, sp)
+	var R: Dictionary = g.rangeer(deel[1] == "tc", sp, spoor_keus) if "tc" in deel else g.rit(deel, sp, spoor_keus if delen.is_empty() else 0)
 	if R.has("rang"):
 		R["rang"]["sp"] = sp if deel[1] == "tc" else spoor_keus
 	_donker()

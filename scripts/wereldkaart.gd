@@ -55,7 +55,7 @@ func _init(gewest) -> void:
 func _neus(id: String, k: int) -> PackedFloat64Array:
 	var p: Array = g.st[id]["plek"]
 	var h: float = p[2] + (0.0 if k > 0 else PI)
-	return PackedFloat64Array([p[0] + cos(h) * TREIN * 0.5, p[1] + sin(h) * TREIN * 0.5, h])
+	return PackedFloat64Array([p[0] + cos(h) * TREIN * 0.5 - sin(h) * 2.25, p[1] + sin(h) * TREIN * 0.5 + cos(h) * 2.25, h])      # het midden ligt tussen de twee hoofdsporen
 
 
 ## De baan van a naar b, met s = 0 op de stopplaats in a.
@@ -158,7 +158,7 @@ func _vul(q: Dictionary) -> void:
 		var eigen: int = g.tak(e[0], e[1])
 		var z := []
 		if eigen != 0:
-			z.append([-1.0e6, aftak(e[0], e[1])["s"]])
+			z.append([aftak(e[0], e[1])["j"] - 6.0, aftak(e[0], e[1])["s"]])
 		else:
 			for t in takken(e[0], e[1]):
 				z.append([t["j"] - 6.0, t["r"]])
@@ -191,21 +191,18 @@ func _ruimte(R: Dictionary, za: Array, zb: Array, L: float) -> void:
 	for k in ["seinen", "borden", "balises"]:
 		var uit := []
 		for o in R[k]:
-			var mag := true
 			var z0: float = o["x"]
 			if o.get("soort", "") in ["", "spoor", "stopbord"]:
 				uit.append(o)
 				continue
 			for z in za:
 				if o["x"] > z[0] and o["x"] < z[1] + 6.0:
-					mag = z[0] > 0.0 or o["x"] > 900.0
-					o["x"] = z[1] + 10.0 + (o["x"] - z[0] if z[0] > 0.0 else o["x"] - 900.0) * 0.12
+					o["x"] = z[1] + 10.0 + (o["x"] - z[0]) * 0.12
 			for z in zb:
 				var r: float = L - TREIN - o["x"]
 				if r > z[0] and r < z[1] + 6.0:
-					mag = z[0] > 0.0 or r > 900.0
-					o["x"] = L - TREIN - (z[1] + 10.0 + (r - z[0] if z[0] > 0.0 else r - 900.0) * 0.12)
-			if not mag or o["x"] != z0 and o["soort"] in ["baken", "km", "hm"]:
+					o["x"] = L - TREIN - (z[1] + 10.0 + (r - z[0]) * 0.12)
+			if o["x"] != z0 and o["soort"] in ["baken", "km", "hm"]:
 				continue
 			uit.append(o)
 		R[k] = uit

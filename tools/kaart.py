@@ -71,9 +71,9 @@ class Vak:
 W = [Vak(v) for v in V]
 def houding(i, buur, P, T):
     """Stopplaats (neus) en richting bij het vertrek van i naar buur."""
-    k = kant(i, buur); h = T + (0 if k > 0 else math.pi); return P + np.array([math.cos(h), math.sin(h)]) * STEL / 2, h
+    k = kant(i, buur); h = T + (0 if k > 0 else math.pi); return P + np.array([math.cos(h), math.sin(h)]) * STEL / 2 + np.array([-math.sin(h), math.cos(h)]) * 2.25, h      # het midden van een station ligt tussen de twee sporen
 def aankomst(i, buur, P, T):
-    k = kant(i, buur); h = T + (math.pi if k > 0 else 0); return P + np.array([math.cos(h), math.sin(h)]) * STEL / 2, h
+    k = kant(i, buur); h = T + (math.pi if k > 0 else 0); return P + np.array([math.cos(h), math.sin(h)]) * STEL / 2 + np.array([-math.sin(h), math.cos(h)]) * 2.25, h
 nS = len(IDS); of = [0]
 for w in W: of.append(of[-1] + len(w.vak))
 def uit(z):
