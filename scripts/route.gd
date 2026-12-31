@@ -21,6 +21,7 @@ extends Node3D
 @export var bouw_tot := 0.0
 
 const Landschap := preload("res://scripts/landschap.gd")
+const Stations := preload("res://scripts/stations.gd")
 const Bovenleiding := preload("res://scripts/bovenleiding.gd")
 
 var R: Dictionary = {}
@@ -327,8 +328,6 @@ func bouw() -> void:
 	veel("Tweeblokdwarsliggers", tweeblok(), liggers_h, null, false, 1400.0)
 
 	# 2. perrons (eilanden), witte rand en gele lijn, lantaarns en naamborden
-	var palen := []
-	var koppen := []
 	for pr in R["perrons"]:
 		var lang: float = pr["x1"] - pr["x0"]
 		var breed: float = pr["y1"] - pr["y0"]
@@ -339,22 +338,7 @@ func bouw() -> void:
 			los("Perronrand", kubus, blok_t(cx, ye, 0.66, 0.0, lang, 0.02, 0.4), mat("rand", Color(0.92, 0.92, 0.9)))
 		for ye in [pr["y0"] + 0.75, pr["y1"] - 0.75]:
 			los("Gele lijn", kubus, blok_t(cx, ye, 0.665, 0.0, lang, 0.02, 0.12), mat("geel", Color(1.0, 0.79, 0.09), 0.6))
-		var x: float = pr["x0"] + 15.0
-		var nr := 0
-		while x < pr["x1"] - 10.0:
-			palen.append(blok_t(x, cy, 2.85, 0.0, 0.14, 4.4, 0.14))
-			koppen.append(blok_t(x, cy, 5.1, 0.0, 1.1, 0.16, 0.4))
-			if nr % 3 == 1:
-				los("Naambord", kubus, blok_t(x, cy, 3.7, 0.0, 4.6, 0.9, 0.2), mat("bord", Color(0.05, 0.16, 0.42), 0.5))
-				for dz in [-0.11, 0.11]:  # voor- en achterkant van het bord, elk met de tekst naar buiten
-					var naam := tekst(String(pr["station"]), p(x, cy, 3.7), 1.0)
-					naam.position.z += dz
-					if dz < 0.0:
-						naam.rotation.y = PI
-			x += 20.0
-			nr += 1
-	veel("Lantaarnpalen", kubus, palen, mat("paal", Color(0.24, 0.28, 0.35), 0.5, 0.6))
-	veel("Lantaarns", kubus, koppen, mat("lamp", Color(1.0, 0.9, 0.7), 0.4, 0.0, 0.6))
+	# gebouwen, kappen, lantaarns, meubels en borden: scripts/stations.gd (onderaan, bij het land)
 
 	# 3. bovenleiding: portalen, steunen en draden (scripts/bovenleiding.gd): 3 kV vakwerk, 25 kV losse masten
 	var mast := mat("mast", Color(0.44, 0.47, 0.51), 0.5, 0.6)
@@ -414,5 +398,8 @@ func bouw() -> void:
 	if is_hsl(-1.0e9):
 		land.hsl_van = -INF
 	land.s0 = -bouw_van
+	var st_ := Stations.new()
+	st_.bouw($Gebouwd, R, bouw_van)
+	land.vrij = st_.vrij
 	land.stad_grootte = clampf(float(R["van"]["n"]) / 16.0, 0.0, 1.0)
 	land.bouw($Gebouwd, R["lengte"], randen)

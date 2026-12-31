@@ -63,5 +63,11 @@ func _initialize():
 	toets(q, KEY_P); ok(q.verstuurd[-1] == '{"hs3d":"pan","on":1}', "P: stroomafnemer weer op")
 	var namen := []; for k in z.get_node("Route/Gebouwd").get_children(): namen.append(String(k.name))
 	ok(namen.any(func(s): return s.begins_with("Bord CAB")) and namen.any(func(s): return s.begins_with("Bord HTC")) and namen.any(func(s): return s.begins_with("Eurobalise")), "CAB-bord, doorgestreept HTC-bord en Eurobalises staan er")
+	# stations: echte borden en gebouwen
+	var gebouwd := []; for k in n.get_node("Route/Gebouwd").get_children(): gebouwd.append(String(k.name))
+	var borden := gebouwd.filter(func(q): return q.begins_with("Perronbord")).size()
+	ok(borden >= 38 * 2, "perronborden bij elk spoor van Centraal en Airport (%d)" % borden)
+	for w in ["Glasdak", "Muren", "Golfdak", "Terminal", "Verkeerstoren", "Klok"]:
+		ok(gebouwd.any(func(q): return q.begins_with(w)), "station heeft: " + w)
 	print("%s" % ("alles goed" if fout == 0 else "%d fout" % fout))
 	quit(fout)

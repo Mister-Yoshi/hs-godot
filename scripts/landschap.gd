@@ -14,6 +14,7 @@ var hsl_van := INF
 var hsl_tot := -INF
 var s0 := 0.0                # plek van het vertrekstation (negatief als de route halverwege begint)
 var stad_grootte := 1.0      # 1 = grote stad, minder = kleinere plaats
+var vrij: Array = []         # [x0, x1, y0, y1]: plek van stationsgebouwen, daar geen bomen of huizen
 var ouder: Node3D
 var L := 0.0
 var randen: Array = []        # [x, y links, y rechts] van het spoor, uit de portalen
@@ -34,6 +35,14 @@ func bouw(naar: Node3D, lengte: float, spoorranden: Array) -> void:
 	bomen()
 	gras_en_hek()
 	stad()
+
+
+## Staat hier een stationsgebouw (met plein)?
+func bezet(x: float, y: float, marge := 0.0) -> bool:
+	for v in vrij:
+		if x > v[0] - marge and x < v[1] + marge and y > v[2] - marge and y < v[3] + marge:
+			return true
+	return false
 
 
 ## Buitenkant van het spoor bij x aan een kant (+1 = links, −1 = rechts), in meters uit het midden (positief).
@@ -338,8 +347,8 @@ func bomen() -> void:
 	for s in soorten:
 		waar[s] = []
 	var zet := func(s: String, x: float, y: float, gr: float):
-		var vrij := rand_bij(x, signf(y)) + ((20.0 if x - s0 > 900.0 else 11.0) if is_hsl(x) else (4.5 if s == "struik" else 11.0))
-		if absf(y) < vrij:
+		var ruimte := rand_bij(x, signf(y)) + ((20.0 if x - s0 > 900.0 else 11.0) if is_hsl(x) else (4.5 if s == "struik" else 11.0))
+		if absf(y) < ruimte or bezet(x, y, 4.0):
 			return
 		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(gr * rng.randf_range(0.9, 1.1), gr, gr * rng.randf_range(0.9, 1.1)))
 		waar[s].append(Transform3D(b, Vector3(x, hoogte(x, y) - 0.05, -y)))
@@ -622,6 +631,8 @@ func stad() -> void:
 		var diep := rng.randf()
 		var bx := s0 + rng.randf_range(-1300.0, 330.0)
 		var y: float = kant * (rand_bij(bx, kant) + lerpf(45.0, 550.0, diep))
+		if bezet(bx, y, 26.0):
+			continue
 		var h := rng.randf_range(9.0, 24.0)
 		if rng.randf() < 0.16 * stad_grootte:
 			h = rng.randf_range(34.0, 72.0)

@@ -29,6 +29,7 @@ De DMI van de site (`HS_DMI.html?hs3d=1`) draait in een webview in het dashboard
 | B | volle rem |
 | Spatie | ACK (na een noodrem: eerst stilstaan) |
 | R | opnieuw (bij stilstand) |
+| P | stroomafnemer neer of op |
 | H | hoorn |
 | G | treingeluid aan of uit |
 | V | DMI in het dashboard of los rechtsonder |
@@ -42,15 +43,22 @@ Zonder internet of zonder de add-on blijft de scène gewoon staan, met een meldi
 
 `scripts/geluid.gd` speelt rollen, wind, motor, remmen, deuren, wissels, hoorn en vogels. De geluiden zijn berekend met `python3 tools/geluid.py`: geen opnames. De signalen van de DMI komen uit de DMI zelf.
 
-## Twee ritten
+## Drie ritten
 | Scène | Rit | Bovenleiding |
 |---|---|---|
 | `scenes/rutledge.tscn` (F5) | Rutledge Centraal → Rutledge Airport, 14,7 km, 3 kV, HTC | vakwerkportalen, twee rijdraden |
+| `scenes/systeemgrens.tscn` (openen, dan F6) | HST 166, begint 5 km voor Hasluisin: HTC en 3 kV worden HCTS en 25 kV | vakwerk gaat over in HSL-masten |
 | `scenes/hsl.tscn` (openen, dan F6) | Waldsteig → Genderhout, HSL 450 km/h, 25 kV, HCTS | losse H-masten met schuine uitligger, voedingsdraad en aarddraad (LGV-stijl); op stations een portaal met stalen balk |
 
 De HSL-rit is 74 km; de scène bouwt de eerste 20 km (*Route > Bouw Tot* en *Rijden > Bouw Tot*, 0 = alles). Zes kilometer voor het einde komt er een melding om te remmen.
 
 De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per portaal). Code: `scripts/bovenleiding.gd`.
+
+## Overgang HTC/HCTS en 3/25 kV
+Waar in HS Net de beveiliging of de spanning wisselt, zet `tools/hsroute.mjs` de borden neer: BD op het laatste HTC-sein, Eurobalises 500 m ervoor en op de grens, CAB boven het doorgestreepte HTC (of andersom), en blauwe bovenleidingsborden: twee strepen = aankondiging, liggende streep = stroomafnemer neer, staande streep = weer op. De lengte van het spanningsloze stuk komt uit de DMI. De DMI kondigt aan en bewaakt; **P** legt de stroomafnemer neer of op. Controle met de echte DMI: `node tools/test/dmi_grens.mjs`.
+
+## Stations
+`scripts/stations.gd` kiest de vorm op basis van HS Net: een groot kopstation krijgt een kap van drie beuken en een hoofdgebouw met klokkentoren, een groot doorgaand station een golvend dak, passerelle en terminal, en de rest vlinderkappen en een bakstenen gebouw. De borden in `borden/` zijn echte beelden van de site (`node tools/borden.mjs`): het naambord uit HS-Diensten en de perronborden uit HS Reisinformatie, stand 31 december 2026, 07:42. Ze zijn dus niet live.
 
 ## Omgeving
 `scripts/landschap.gd` maakt bomen, struiken, gras, akkers, heuvels, hekken en de stad in code, met vast "toeval" (elke keer gelijk). Bij de HSL ook ingravingen en dijken, lichte paden en een hoog hek. Shaders staan in `shaders/`. Traag? Zet eerst SDFGI uit bij *Omgeving*.
