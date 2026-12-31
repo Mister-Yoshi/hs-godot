@@ -17,7 +17,7 @@ De Nimbus TGV op spoor 8 in **Rutledge Centraal**, in ochtendlicht, in [Godot 4.
 ## Rijden met de echte DMI
 De DMI van de site (`HS_DMI.html?hs3d=1`) draait rechtsonder in een webview en rekent alles: snelheid, remmen, bewaking en cabinesein. `scripts/rijden.gd` stuurt alleen de hendel door en zet de trein op de plek die de DMI geeft.
 
-1. Eenmalig: **AssetLib** (bovenaan in de editor) → zoek **Godot WRY** → *Download* → *Install*. Daarna Godot herstarten. De add-on komt in `addons/godot_wry/` en gaat niet mee in git.
+1. Eenmalig: **AssetLib** (bovenaan in de editor) → zoek **Godot WRY** → *Download* → *Install*. Daarna Godot herstarten. De add-on (map `godot_wry/` of `addons/godot_wry/`) gaat niet mee in git.
 2. **F5**. Even wachten tot de DMI geladen is ("Instappen in Rutledge Centraal").
 3. **Enter** = vertrek, dan rijden naar het stopbord op spoor 10 in Rutledge Airport.
 

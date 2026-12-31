@@ -60,10 +60,12 @@ func _ready() -> void:
 		webview.set("autoplay", true)
 		webview.set("focused_when_created", false)
 		webview.set("forward_input_events", true)
+		webview.set("full_window_size", false)  # anders vult de DMI het hele venster
 		webview.size = dmi_grootte
+		_plaats()
 		if scherm:
 			scherm.add_child(webview)
-		_plaats()
+		_plaats.call_deferred()
 		get_viewport().size_changed.connect(_plaats)
 		webview.connect("ipc_message", bericht)
 		webview.connect("page_load_finished", func(_u): _brug())
@@ -76,8 +78,9 @@ func _plaats() -> void:
 	if not webview:
 		return
 	var vp := get_viewport().get_visible_rect().size
+	webview.size = dmi_grootte
 	webview.position = vp - dmi_grootte - Vector2(16, 16)
-	if webview.has_method("resize"):
+	if webview.is_inside_tree() and webview.has_method("resize"):
 		webview.call("resize")
 
 

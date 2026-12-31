@@ -11,3 +11,4 @@ modellen/nimbus_*.png
 modellen/nimbus_*.png.import
 # add-on Godot WRY (via AssetLib installeren, zie README)
 addons/godot_wry/
+godot_wry/
