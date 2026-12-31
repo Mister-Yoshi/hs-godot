@@ -23,6 +23,15 @@ const naar = (m) => p.evaluate(`window.postMessage(${JSON.stringify(m)},location
 const wacht = (f, ms = 20000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
 await naar({ hs3d: "ping" });
 ok(await wacht(() => window.__ipc.some((m) => m.hs3d === "ready")), "brug werkt: de DMI meldt ready via ipc.postMessage");
+/* lijn-id die niet (meer) bestaat: rijden.gd zoekt dan zelf de lijn in het echte HS Net van de pagina (zoek_lijn) */
+await naar({ ...R.dmi.start, line: "bestaat-niet", lang: "nl" });
+ok(await wacht(() => window.__ipc.some((m) => m.hs3d === "err" && m.why === "lijn")), "onbekende lijn: de DMI meldt fout (lijn)");
+const GD = fs.readFileSync(path.join(ROOT, "scripts", "rijden.gd"), "utf8");
+let js = GD.match(/var js := """([\s\S]*?)""" %/)[1]; const ab = [R.dmi.start.from, R.dmi.start.to]; js = js.replace(/%s/g, () => JSON.stringify(ab.shift()));
+await p.evaluate(js);
+ok(await wacht(() => window.__ipc.some((m) => m.hs3d === "lijn")), "zoek_lijn antwoordt");
+const gev = await p.evaluate(() => window.__ipc.find((m) => m.hs3d === "lijn"));
+ok(gev.line === R.lijn.id && gev.dir === R.lijn.richting, "zoek_lijn vindt dezelfde lijn als het routebestand (" + gev.line + ", HST " + gev.nr + ")");
 await naar({ ...R.dmi.start, lang: "nl" });
 ok(await wacht(() => window.__ipc.some((m) => m.hs3d === "route")), "startbericht uit het routebestand: de DMI bouwt de rit (route)");
 const rt = await p.evaluate(() => window.__ipc.find((m) => m.hs3d === "route"));

@@ -36,6 +36,7 @@ var status: Label
 var melding: Label
 var verstuurd: Array[String] = []  # voor de test: wat er naar de DMI ging
 var _ping := 0.0
+var _gezocht := false
 
 
 func _ready() -> void:
@@ -151,6 +152,17 @@ func start() -> void:
 	stuur(start_bericht)
 
 
+## Lijn opzoeken in het echte HS Net van de pagina (HS.net.get()), voorkeur Nimbus en HS; antwoord als {hs3d:"lijn"}.
+func zoek_lijn() -> void:
+	if not webview:
+		return
+	var js := """(function(){try{var N=HS.net.get(),a=%s,b=%s,c=[];N.ln.forEach(function(l){var s=l.stops.map(function(q){return q.s});for(var i=0;i<s.length-1;i++){if(s[i]===a&&s[i+1]===b)c.push({l:l,d:1});if(s[i]===b&&s[i+1]===a)c.push({l:l,d:-1})}});
+c.sort(function(x,y){return((y.l.mt==='nimbus')*2+(y.l.cat==='HS'))-((x.l.mt==='nimbus')*2+(x.l.cat==='HS'))});var f=c[0];
+ipc.postMessage(JSON.stringify(f?{hs3d:'lijn',line:f.l.id,dir:f.d,nr:f.l.nr}:{hs3d:'lijn',info:N.ln.length+' lijnen, '+(HS.net.st(a)?'':'vertrekstation ontbreekt, ')+(HS.net.st(b)?'':'aankomststation ontbreekt')}))}
+catch(e){ipc.postMessage(JSON.stringify({hs3d:'lijn',info:String(e)}))}})()""" % [JSON.stringify(start_bericht["from"]), JSON.stringify(start_bericht["to"])]
+	webview.call("eval", js)
+
+
 ## Berichten van de DMI (via ipc.postMessage).
 func bericht(json: String) -> void:
 	var m = JSON.parse_string(json)
@@ -162,7 +174,21 @@ func bericht(json: String) -> void:
 				klaar = true
 				start()
 		"err":
-			zeg("HS DMI: fout (%s)" % m.get("why", "?"))
+			if String(m.get("why", "")) == "lijn" and not _gezocht:
+				# de lijn uit het routebestand staat niet (meer) in het HS Net dat de DMI laadt:
+				# vraag het echte HS Net in de pagina welke lijn tussen deze twee stations rijdt (zoals hs_rit3d.html)
+				_gezocht = true
+				zoek_lijn()
+			else:
+				zeg("HS DMI: fout (%s)" % m.get("why", "?"))
+		"lijn":
+			if m.get("line"):
+				start_bericht["line"] = m["line"]
+				start_bericht["dir"] = int(m.get("dir", 1))
+				zeg("Lijn %s gevonden in HS Net, rit opnieuw aanvragen…" % m.get("nr", m["line"]))
+				start()
+			else:
+				zeg("Geen lijn tussen %s en %s in het HS Net van de DMI (%s)" % [start_bericht["from"], start_bericht["to"], m.get("info", "")])
 		"route":
 			var stops: Array = m.get("stops", [])
 			if stops.size():
