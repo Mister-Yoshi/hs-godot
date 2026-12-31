@@ -27,6 +27,9 @@ var _dicht: ColorRect
 var _tel := 0.0
 var _straks := Callable()
 var _sein_aan := -1
+var verkeer: Node3D          # de andere treinen (scripts/verkeer.gd)
+var klok := 27720.0           # 07:42, daarna loopt de tijd gewoon door
+var _treinen := {}
 var _stop := ""               # hoe netjes je stopte, voor de volgende melding
 
 
@@ -40,6 +43,10 @@ func begin(r) -> void:
 	plaats = g.D["begin"]["station"]
 	sp = int(g.D["begin"]["spoor"])
 	kop1 = g.kant(plaats, route.R["pad"][1])
+	var pad: String = String(route.route_bestand).replace("gewest-", "verkeer-")
+	if FileAccess.file_exists(pad):
+		_treinen = JSON.parse_string(FileAccess.get_file_as_string(pad))
+	_verkeer()
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(800, 600)
 	_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -94,6 +101,33 @@ func bekijk(naar: String) -> Dictionary:
 	for q in d.slice(1):
 		pad.append_array(q.slice(1))
 	return {"pad": pad, "km": g.afstand(pad) / 1000.0, "kop": _voor(d[0]) != trein.bezet, "delen": d}
+
+
+## De andere treinen langs deze rit.
+func _verkeer() -> void:
+	if verkeer:
+		klok = verkeer.klok
+		route.stroom.wereld.verkeer = null
+		verkeer.free()
+	if _treinen.is_empty() or route.drukte <= 0.0:
+		return
+	verkeer = preload("res://scripts/verkeer.gd").new()
+	verkeer.name = "Verkeer"
+	route.add_child(verkeer)
+	verkeer.begin(rijden, route.R, _treinen, klok)
+	route.stroom.wereld.verkeer = verkeer
+
+
+## Je springt vooruit: dan is het ook later.
+func verstreken(m: float) -> void:
+	if verkeer:
+		verkeer.klok += m / 40.0
+	_verkeer()
+
+
+func tijd() -> String:
+	var t := int(verkeer.klok if verkeer else klok) % 86400
+	return "%02d:%02d" % [t / 3600, t / 60 % 60]
 
 
 ## Welke cabine moet voorop voor dit deel?
@@ -172,6 +206,7 @@ func _volgend_deel() -> void:
 	rijden.pos = af
 	rijden.vanaf = af
 	rijden.zet_trein(af)
+	_verkeer()
 	_sein(0, vrij())
 	rijden.hendel = 0
 	if rijden.klaar:
@@ -303,6 +338,9 @@ func toets(k: int) -> bool:
 		if k == KEY_BACKSPACE:
 			toon(false)
 			return true
+	elif enter and vrij() and verkeer and rijden.fase == rijden.Fase.INSTAPPEN and verkeer.blokkeert(rijden.halte - 1) != "":
+		rijden.zeg("Nog even wachten: %s heeft de wissels nodig" % verkeer.blokkeert(rijden.halte - 1))
+		return true
 	elif enter and not vrij():
 		rijden.zeg("Vertreksein rood: " + ("loop eerst naar de andere cabine (kopmaken)" if wacht_kop else ("eerst de radiowissel (T)" if radio != radio_moet else "vraag een rijweg met de GSM-R (T)")))
 		return true

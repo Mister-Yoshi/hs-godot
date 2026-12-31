@@ -213,7 +213,12 @@ func spring() -> bool:
 		return false
 	vanaf = float(haltes[halte - 1]["x"])
 	begin_bij = stopbord - SPRONG - vanaf
+	var over := vanaf + begin_bij - pos
 	start()
+	if rijweg:
+		pos = vanaf + begin_bij
+		zet_trein(pos)
+		rijweg.verstreken(over)
 	return true
 
 

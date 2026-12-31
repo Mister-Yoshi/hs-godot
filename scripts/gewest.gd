@@ -98,6 +98,89 @@ static func _wissel(x0: float, y0: float, x1: float, y1: float) -> Array:
 	return uit
 
 
+static func _sein(naam: String, soort: String, x: float, y: float, c: Dictionary, meer := {}) -> Dictionary:
+	return {"naam": naam, "soort": soort, "x": x, "xr": x, "y": y, "beeld": c["beeld"], "cijfer": c["cijfer"]}.merged(meer)
+
+
+## Seinen en snelheidsborden van één baanvak: vertreksein, blokseinen om de ± 1,6 km (bij HCTS ETCS-stopborden) en een inrijsein;
+## borden waar de snelheid wisselt: aankondiging (a), halverwege herhaald (BIS), oorsprong (b) en referte of einde zone (c, bc); bakens voor een sein.
+func _seinen(uit: Dictionary, i: int, A: Dictionary, B: Dictionary, v: Dictionary, x0: float, x1: float) -> void:
+	var l := x1 - x0
+	var htc: bool = v["p"] == "htc"
+	var va: int = (160 if v["hsl"] else int(A["wv"])) if absf(A["y"]) > 0.3 else int(v["v"])
+	var vb: int = (160 if v["hsl"] else int(B["wv"])) if absf(B["y"]) > 0.3 else int(v["v"])
+	var na: float = A["na"] + A["l"] + TREIN + 3.0        # tot hier geldt de snelheid van het emplacement
+	var voor: float = l + B["voor"] - B["l"] - 5.0
+	var baan_: Dictionary = D["cab"][str(int(v["v"]))]
+	var vrij_: Dictionary = D["cab"][str(va)]
+	uit["seinen"].append(_sein("%s%d" % [String(A["naam"]).left(1), int(A["sp"])], "dep", x0 + 40.0, A["y"] + 2.3, {"beeld": "r", "cijfer": ""}, {"halte": i, "groen": vrij_, "smal": true}))
+	var xs := []
+	var n := maxi(0, floori((l - 800.0) / 1600.0))
+	for k in range(1, n + 1):
+		var sx := roundf(50.0 + k * (l - 400.0) / (n + 1))
+		if sx < na + 60.0 or sx > voor - 300.0:
+			continue
+		if htc:
+			xs.append(sx)
+			uit["seinen"].append(_sein("A%04d" % roundi((x0 + sx) / 100.0), "blok", x0 + sx, 3.0, baan_))
+		else:
+			uit["seinen"].append(_sein("H %d" % k, "etcs", x0 + sx, 3.0, baan_))
+	xs.append(voor - 35.0)
+	uit["seinen"].append(_sein("%s%d" % [String(B["naam"]).left(1).to_upper(), 100 + i], "in", x0 + voor - 35.0, 3.0, D["cab"][str(vb)]) if htc else _sein("H %d" % (n + 1), "etcs", x0 + voor - 35.0, 3.0, baan_))
+	if not htc:
+		return
+	var bezet: Array = xs.duplicate()
+	var vrij := func(x: float, st: float) -> float:
+		while bezet.any(func(q): return absf(q - x) < 25.0):
+			x += st
+		bezet.append(x)
+		return roundf(x)
+	var bord := func(soort: String, x: float, t: int, st := -35.0, bis := false):
+		var vorm := "Bord_%s_%d%s" % [soort, roundi(t / 10.0), "_BIS" if bis else ""]
+		uit["borden"].append({"soort": "snelheid", "vorm": vorm, "x": x0 + vrij.call(x, st), "y": 2.6})
+	if va < int(v["v"]):
+		bord.call("c", na, int(v["v"]), 35.0)
+	if vb < int(v["v"]):
+		var af := maxf(300.0, roundf((pow(v["v"] / 3.6, 2) - pow(vb / 3.6, 2)) / 100.0) * 100.0)
+		bord.call("b", voor, vb)
+		if voor - af > na + 40.0:
+			bord.call("a", voor - af, vb)
+			if af >= 700.0:
+				bord.call("a", voor - af * 0.5, vb, -35.0, true)
+		else:
+			bord.call("a", na + 40.0, vb, 35.0)
+	for sx in xs:
+		for k in [5, 3, 1]:
+			var bx: float = sx - k * 50.0
+			if bx > na + 30.0 and not bezet.any(func(q): return absf(q - bx) < 12.0):
+				uit["borden"].append({"soort": "baken", "n": k, "x": x0 + bx, "y": 2.6})
+
+
+## Vertrekseinen bij alle andere sporen, voor beide richtingen: ze staan op rood tot er een trein vertrekt (scripts/verkeer.gd).
+func _spoorseinen(uit: Dictionary, hs: Array) -> void:
+	for i in hs.size():
+		var s: Dictionary = hs[i]
+		var c: Dictionary = D["cab"][str(int(s["wv"]))]
+		for k in s["ys"].size():
+			for d in [1, -1]:
+				if d > 0 and (k + 1 == s["sp"] and i < hs.size() - 1 or not is_nan(s["eind_na"])) or d < 0 and not is_nan(s["eind_voor"]):
+					continue
+				uit["seinen"].append(_sein("%s%d" % [String(s["naam"]).left(1), k + 1], "spoor", s["x"] + (40.0 if d > 0 else -TREIN - 40.0), s["ys"][k] + 2.3 * d, {"beeld": "r", "cijfer": ""}, {"halte": i, "spoor": k + 1, "om": d < 0, "groen": c, "smal": true}))
+
+
+## Kilometer- en hectometerpaaltjes, niet in een station en niet tegen een ander bord aan.
+func _paaltjes(uit: Dictionary, L: float) -> void:
+	var weg := {}
+	for q in uit["seinen"] + uit["borden"]:
+		weg[roundi(q["x"] / 6.0)] = true
+	for h in range(1, int(L / 100.0) + 1):
+		var x := h * 100.0
+		var r := roundi(x / 6.0)
+		if weg.has(r) or weg.has(r - 1) or weg.has(r + 1) or uit["stations"].any(func(s): return x > s["x"] + s["voor"] - 200.0 and x < s["x"] + s["na"] + 200.0):
+			continue
+		uit["borden"].append({"soort": "km", "tekst": str(h / 10), "x": x, "y": 2.2} if h % 10 == 0 else {"soort": "hm", "tekst": str(h % 10), "x": x, "y": 2.2})
+
+
 ## Alles voor een rit langs `pad` (zonder kopmaken), te beginnen op spoor sp0. `y`-as en x zoals in het routebestand.
 func rit(pad: Array, sp0: int) -> Dictionary:
 	var uit := {"versie": 3, "sporen": [], "perrons": [], "portalen": [], "seinen": [], "borden": [], "balises": [], "grenzen": [], "spoorstukken": [], "stations": [], "bogen": [], "spoor": [], "legs": [],
@@ -194,18 +277,7 @@ func rit(pad: Array, sp0: int) -> Dictionary:
 		if absf(B["y"]) > 0.3:
 			lim.append({"a": x1 - x0 + B["voor"] - B["l"] - 5.0, "b": x1 - x0 + 400.0, "v": 160 if v["hsl"] else int(B["wv"])})
 		uit["legs"].append({"line": li["line"], "dir": int(li["dir"]), "label": li["label"], "from": A["id"], "to": B["id"], "lim": lim, "hsl": v["hsl"], "p": v["p"], "e": v["e"]})
-		# seinen: vertreksein, blokseinen om de ± 1,6 km (niet bij HCTS: daar staat alles in de cabine) en een inrijsein
-		var l := x1 - x0
-		var n := maxi(0, floori((l - 800.0) / 1600.0)) if v["p"] == "htc" else 0
-		var wis: Dictionary = D["cab"][str(int(A["wv"]))]
-		uit["seinen"].append({"naam": "V%d" % i, "soort": "dep", "halte": i, "x": x0 + 40.0, "y": A["y"] + 2.3, "beeld": "r", "cijfer": "", "groen": wis if absf(A["y"]) > 0.3 else D["cab"][str(int(v["v"]))]})
-		for k in range(1, n + 1):
-			var sx := 50.0 + k * (l - 400.0) / (n + 1)
-			var c: Dictionary = D["cab"][str(int(v["v"]))]
-			if sx > A["na"] + A["l"] + 60.0 and sx < l + B["voor"] - B["l"] - 100.0:
-				uit["seinen"].append({"naam": "A%04d" % roundi((x0 + sx) / 100.0), "soort": "blok", "x": x0 + sx, "y": 3.0, "beeld": c["beeld"], "cijfer": c["cijfer"]})
-		var ci: Dictionary = D["cab"][str(int(B["wv"]))]
-		uit["seinen"].append({"naam": "I%d" % i, "soort": "in", "x": x1 + B["voor"] - B["l"] - 40.0, "y": 3.0, "beeld": ci["beeld"], "cijfer": ci["cijfer"]})
+		_seinen(uit, i, A, B, v, x0, x1)
 		uit["borden"].append({"soort": "stopbord", "x": x1 + 1.0, "y": B["y"] + 2.3})
 		# ander systeem dan waar je vandaan komt: CAB- of HTC-bord met Eurobalises
 		var vorig: String = uit["legs"][i - 1]["p"] if i > 0 else ("htc" if A["e"] == "3" else v["p"])
@@ -216,10 +288,8 @@ func rit(pad: Array, sp0: int) -> Dictionary:
 				uit["balises"].append({"groep": "BG 2", "rol": "wissel", "x": gx + d, "y": 0.0})
 	for s in [hs[0]]:
 		uit["borden"].append({"soort": "stopbord", "x": s["x"] + 1.0, "y": s["y"] + 2.3})
-	for k in range(1, int(L / 1000.0) + 1):
-		var kx := k * 1000.0
-		if hs.all(func(s): return absf(s["x"] - kx) > 900.0):
-			uit["borden"].append({"soort": "km", "tekst": str(k), "x": kx, "y": 2.8})
+	_spoorseinen(uit, hs)
+	_paaltjes(uit, L)
 
 	# portalen: bij een station op vaste plekken, daartussen gelijk verdeeld om de 60 m
 	var po := []

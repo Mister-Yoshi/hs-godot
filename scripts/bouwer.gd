@@ -286,6 +286,119 @@ func bovenleiding() -> void:
 	bl.bouw(doel, R)
 
 
+## Vormen van de seinen en borden van de site (modellen/verkeer/seinen.glb, uit hs-seinen3d.js): naam -> één Mesh.
+static var _sein := {}
+static func seinvormen() -> Dictionary:
+	if not _sein.is_empty():
+		return _sein
+	var uit := {}
+	var n: Node = load("res://modellen/verkeer/seinen.glb").instantiate()
+	var top: Node = n.find_child("Seinen", true, false) if n.name != "Seinen" else n
+	var mats := {}
+	for g in (top if top else n).get_children():
+		var m := ArrayMesh.new()
+		for c in g.find_children("*", "MeshInstance3D", true, false) + ([g] if g is MeshInstance3D else []):
+			var t: Transform3D = Transform3D.IDENTITY
+			var q: Node = c
+			while q != g:
+				t = q.transform * t
+				q = q.get_parent()
+			for s in c.mesh.get_surface_count():
+				var st := SurfaceTool.new()
+				st.append_from(c.mesh, s, t)
+				st.commit(m)
+				var mt: Material = c.mesh.surface_get_material(s)
+				if mt is StandardMaterial3D and mt.emission_enabled and mt.emission.get_luminance() > 0.02 and not mt.albedo_texture:
+					if not mats.has(mt):          # een lamp heeft de kleur van zijn licht, ook van dichtbij
+						var l: StandardMaterial3D = mt.duplicate()
+						l.albedo_color = Color(0, 0, 0)
+						l.emission_energy_multiplier = 1.0 if mt.emission.s < 0.1 and mt.emission_energy_multiplier <= 1.0 else 3.2
+						mats[mt] = l
+					mt = mats[mt]
+				m.surface_set_material(m.get_surface_count() - 1, mt)
+		uit[String(g.name)] = m
+	n.free()
+	_sein = uit
+	return _sein
+
+
+## Een sein of bord van de site neerzetten; om = voor treinen die de andere kant op rijden.
+func langs(soort: String, x: float, y: float, om := false, ver := 1500.0) -> MeshInstance3D:
+	var t := Transform3D(Basis(Vector3.UP, PI) if om else Basis.IDENTITY, p(x, y, 0.0))
+	var mi := los(soort, seinvormen()[soort], t, null)
+	mi.visibility_range_end = ver
+	return mi
+
+
+## Getal of naam op een bord, net voor het vlak (dx) op hoogte z.
+func opschrift(t: String, x: float, y: float, z: float, dx: float, hoog: float, k: Color, om := false, ver := 90.0) -> void:
+	var r := -1.0 if om else 1.0
+	var l := Label3D.new()
+	l.text = t
+	l.font = load("res://fonts/Outfit-Bold.ttf")
+	l.font_size = 64
+	l.pixel_size = hoog / 48.0
+	l.outline_size = 0
+	l.modulate = k
+	l.double_sided = false
+	var q := Transform3D(Basis(Vector3.UP, (PI / 2 if om else -PI / 2)), p(x + dx * r, y, z))
+	l.transform = bocht.t(q) if bocht else q
+	l.visibility_range_end = ver
+	doel.add_child(l)
+
+
+## Een HTC-lichtsein dat van beeld kan wisselen. De naam komt op het nummerbord.
+func lichtsein(s: Dictionary, beeld: String) -> MeshInstance3D:
+	var om: bool = s.get("om", false)
+	var smal := "_smal" if s.get("smal", false) else ""
+	var mi := langs("Sein_%s%s" % [beeld, smal], s["x"], s["y"], om, 700.0 if s["soort"] == "spoor" else 2200.0)
+	var r := -1.0 if om else 1.0
+	var bordje := los("Nummerbord", _vorm("kubus", func(): return BoxMesh.new()), blok_t(s["x"] + 0.335 * r, s["y"], 2.35, 0.0, 0.02, 0.24, 0.62), mat("bordwit2", Color(0.95, 0.95, 0.93), 0.5))
+	bordje.visibility_range_end = 120.0
+	opschrift(String(s["naam"]), s["x"], s["y"], 2.35, 0.32, 0.12, Color(0.05, 0.05, 0.05), om, 45.0)
+	if wereld:
+		wereld.paal(s["x"] + 0.48 * r, s["y"], 0.35)
+	return mi
+
+
+## Welk beeld toont een sein, uit het cabinesein van de DMI (kleur en cijfer)?
+static func beeld_van(kleur: String, cijfer: String) -> String:
+	if kleur == "r":
+		return "stop"
+	if kleur == "g":
+		return "140"
+	return cijfer + "0" if cijfer != "" else "40"
+
+
+## Seinen en borden van een rit door het gewest: de vormen van de site.
+func seinen_langs() -> void:
+	for s in R["seinen"]:
+		if s["soort"] == "etcs":
+			langs("ETCS", s["x"], s["y"])
+			opschrift(String(s["naam"]), s["x"], s["y"], 1.67, -0.03, 0.11, Color(0.05, 0.05, 0.05))
+			continue
+		var smal := "_smal" if s.get("smal", false) else ""
+		var vrij_: String = beeld_van(s["groen"]["beeld"], s["groen"]["cijfer"]) if s.has("groen") else beeld_van(s["beeld"], s["cijfer"])
+		var mi := lichtsein(s, "stop" if s["soort"] in ["dep", "spoor"] else vrij_)
+		var vormen := seinvormen()
+		var groen_: Mesh = vormen["Sein_%s%s" % [vrij_, smal]]
+		var rood_: Mesh = vormen["Sein_stop" + smal]
+		vertrekseinen.append({"soort": s["soort"], "halte": s.get("halte", -1), "x": s["xr"], "om": s.get("om", false), "spoor": s.get("spoor", 0), "zet": func(vrij: bool):
+			mi.mesh = groen_ if vrij else rood_})
+	for b in R["borden"]:
+		match String(b["soort"]):
+			"snelheid":
+				langs(b["vorm"], b["x"], b["y"])
+			"baken":
+				langs("Baken_%d" % int(b["n"]), b["x"], b["y"], false, 500.0)
+			"km":
+				langs("Km", b["x"], b["y"], false, 500.0)
+				opschrift(String(b["tekst"]), b["x"], b["y"], 1.5, -0.03, 0.17 if String(b["tekst"]).length() > 2 else 0.25, Color.WHITE, false, 160.0)
+			"hm":
+				langs("Hm", b["x"], b["y"], false, 200.0)
+				opschrift(String(b["tekst"]), b["x"], b["y"], 0.95, -0.03, 0.15, Color(0.05, 0.05, 0.05), false, 70.0)
+
+
 ## Seinen, borden, kilometerpaaltjes en balises.
 func borden() -> void:
 	var kubus: Mesh = _vorm("kubus", func(): return BoxMesh.new())
@@ -295,10 +408,13 @@ func borden() -> void:
 		b.radius = 0.5
 		b.height = 1.0
 		return b)
+	var nieuw: bool = R.get("van_site", false)
+	if nieuw:
+		seinen_langs()
 	# 4. seinen: mast, zwart paneel, drie lampen (groen boven, geel, rood); het beeld uit het bestand
 	var zwart := mat("zwart", Color(0.04, 0.04, 0.05), 0.6)
 	var lampkleur := {"g": Color(0.1, 1.0, 0.45), "y": Color(1.0, 0.8, 0.1), "r": Color(1.0, 0.12, 0.1)}
-	for s in R["seinen"]:
+	for s in ([] if nieuw else R["seinen"]):
 		los("Sein %s mast" % s["naam"], kubus, blok_t(s["x"], s["y"], 2.8, 0.0, 0.2, 5.6, 0.2), mast)
 		los("Sein %s paneel" % s["naam"], kubus, blok_t(s["x"], s["y"], 5.2, 0.0, 0.22, 1.75, 0.86), zwart)
 		los("Sein %s bovenpaneel" % s["naam"], kubus, blok_t(s["x"], s["y"], 6.45, 0.0, 0.2, 0.58, 0.78), zwart)
@@ -341,7 +457,7 @@ func borden() -> void:
 			st.rotation.y = -PI / 2
 			if bocht:
 				st.transform = bocht.t(st.transform)
-		elif b["soort"] == "km":
+		elif b["soort"] == "km" and not nieuw:
 			los("Km %s" % b["tekst"], kubus, blok_t(b["x"], b["y"], 1.2, 0.0, 0.05, 0.7, 0.5), wit)
 			var kt := tekst(String(b["tekst"]), p(b["x"] - 0.04, b["y"], 1.2), 0.6, Color.BLACK)
 			kt.rotation.y = -PI / 2

@@ -36,6 +36,7 @@ var _van_ := NAN
 class Samen extends RefCounted:
 	var stukken := {}
 	var stations := []
+	var verkeer = null         # andere treinen houden je tegen (verkeer.gd)
 	var land:
 		get: return self
 	var speler := Vector2(1e6, 0):
@@ -72,6 +73,8 @@ class Samen extends RefCounted:
 		return -0.36
 
 	func vast(x: float, y: float, z: float, r := 0.32) -> bool:
+		if verkeer and verkeer.raak(x, y, z):
+			return true
 		for w in _bij(x):
 			var p: Vector2 = w.lok(x, y)
 			if w.vast(p.x, p.y, z, r):
@@ -93,6 +96,8 @@ func begin(rit: Dictionary, x: float, hoeveel_mensen: float) -> void:
 	O = baan.plek(x)
 	_x = x
 	name = "Gebouwd"
+	if R.has("legs"):
+		Bouwer.seinvormen()
 	Land.boommodellen()          # één keer op de hoofdkern, daarna alleen nog gebruiken
 
 
@@ -108,9 +113,30 @@ func _plek(d: Dictionary) -> Transform3D:
 	return baan.transform(d["x"], 0.0, 0.0, O)
 
 
+## Jouw trein staat met zijn neus op x: het sein achter de neus blijft rood tot de staart voorbij het volgende sein is.
+var _blokken: Array = []
+func bezet(x: float, lang: float) -> void:
+	if _blokken.is_empty():
+		for q in R["seinen"]:
+			if q["soort"] in ["blok", "in"]:
+				_blokken.append(q["x"])
+		_blokken.sort()
+	var nieuw := {}
+	var i := _blokken.bsearch(x - 6000.0)
+	while i < _blokken.size() and _blokken[i] < x:
+		if i + 1 >= _blokken.size() or _blokken[i + 1] > x - lang:
+			nieuw[_blokken[i]] = true
+		i += 1
+	if nieuw != rood:
+		rood = nieuw
+		for d in stukken.values():
+			_sein(d)
+
+
 ## Vertreksein bij halte i op groen of rood.
-var groen := {}
-func sein(i: int, aan: bool) -> void:
+var groen := {}               # halte (jouw vertreksein) of [halte, spoor, tegenrichting] -> vrij
+var rood := {}                # plek langs de route van een blok- of inrijsein waar net een trein voorbij is
+func sein(i, aan: bool) -> void:
 	groen[i] = aan
 	for d in stukken.values():
 		_sein(d)
@@ -118,7 +144,14 @@ func sein(i: int, aan: bool) -> void:
 
 func _sein(d: Dictionary) -> void:
 	for q in d.get("seinen", []):
-		q["zet"].call(groen.get(q["halte"], false))
+		var vrij: bool
+		match q["soort"]:
+			"dep": vrij = groen.get(q["halte"], false)
+			"spoor": vrij = groen.get([q["halte"], q["spoor"], q["om"]], false)
+			_: vrij = not rood.has(q["x"])
+		if vrij != q.get("nu"):
+			q["nu"] = vrij
+			q["zet"].call(vrij)
 
 
 ## De trein is nu bij x: oorsprong zo nodig verleggen.
@@ -338,7 +371,7 @@ func _maak_stuk(i: int) -> Dictionary:
 			po.append(q)
 		bo.R = {"sporen": _sporen(a + po[0]["x"], eind, a), "portalen": po, "spoorstukken": seg, "rijdraadHoogte": R["rijdraadHoogte"]}
 		bo.bovenleiding()
-	bo.R = {"spoorstukken": seg, "seinen": _schuif(R["seinen"], a, b, a), "borden": _schuif(R["borden"], a, b, a), "balises": _schuif(R["balises"], a, b, a)}
+	bo.R = {"spoorstukken": seg, "seinen": _schuif(R["seinen"], a, b, a), "borden": _schuif(R["borden"], a, b, a), "balises": _schuif(R["balises"], a, b, a), "van_site": R.has("legs")}
 	bo.borden()
 	var land := Land.new()
 	land.bocht = bo.bocht

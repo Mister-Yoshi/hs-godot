@@ -69,6 +69,8 @@ func nieuwe_rit(rit: Dictionary, x: float) -> void:
 func volg(x: float) -> void:
 	if stroom:
 		stroom.volg(x)
+		if gewest:
+			stroom.bezet(x, 202.0)
 
 
 ## Alleen het eerste stuk van de route bouwen (bouw_tot): alles wat verder ligt gaat uit de lijsten.
