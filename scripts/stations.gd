@@ -64,6 +64,7 @@ static func naambord(s: Dictionary, spoor: int) -> String:
 
 ## Verlichte losse letters op een gevel, met het HS-logo ervoor en de S van de S-treinen erachter. h = letterhoogte (em).
 ## Lokaal gelezen van links naar rechts; `kijk` = draaiing, plek = midden.
+## s["geen_s"]: zonder de S van de S-treinen.
 func gevelletters(s: Dictionary, plek: Vector3, h: float, kijk: float) -> void:
 	var t: String = s["naam"]
 	if tweetalig(s) and s["naamFr"] != s["naam"]:
@@ -83,7 +84,8 @@ func gevelletters(s: Dictionary, plek: Vector3, h: float, kijk: float) -> void:
 	var b := tm.get_aabb().size.x
 	var logo := h * 1.35
 	var ring := h * 0.95
-	var totaal := logo + 0.5 * h + b + 0.5 * h + ring
+	var met_s: bool = not s.get("geen_s", false)
+	var totaal := logo + 0.5 * h + b + (0.5 * h + ring if met_s else 0.0)
 	var x := -totaal * 0.5
 	var los_ := func(m: Mesh, mt: Material, q: Vector3) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
@@ -102,18 +104,19 @@ func gevelletters(s: Dictionary, plek: Vector3, h: float, kijk: float) -> void:
 	x += logo + 0.5 * h
 	los_.call(tm, licht, Vector3(x + b * 0.5, 0, 0))
 	x += b + 0.5 * h + ring * 0.5
-	var schijf := CylinderMesh.new()
-	schijf.top_radius = ring * 0.5
-	schijf.bottom_radius = ring * 0.5
-	schijf.height = 0.14
-	los_.call(schijf, licht, Vector3(x, 0, 0)).rotation_degrees.x = 90.0
-	var sm := TextMesh.new()
-	sm.font = tm.font
-	sm.text = "S"
-	sm.font_size = 64
-	sm.pixel_size = ring * 0.95 / 64.0
-	sm.depth = 0.05
-	los_.call(sm, mat("letterzwart", Color(0.01, 0.015, 0.03), 0.5), Vector3(x, 0, 0.08))
+	if met_s:
+		var schijf := CylinderMesh.new()
+		schijf.top_radius = ring * 0.5
+		schijf.bottom_radius = ring * 0.5
+		schijf.height = 0.14
+		los_.call(schijf, licht, Vector3(x, 0, 0)).rotation_degrees.x = 90.0
+		var sm := TextMesh.new()
+		sm.font = tm.font
+		sm.text = "S"
+		sm.font_size = 64
+		sm.pixel_size = ring * 0.95 / 64.0
+		sm.depth = 0.05
+		los_.call(sm, mat("letterzwart", Color(0.01, 0.015, 0.03), 0.5), Vector3(x, 0, 0.08))
 	# twee dunne rails waar de letters op staan
 	var st := nieuw()
 	for y in [-h * 0.18, h * 0.18]:

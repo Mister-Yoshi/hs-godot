@@ -82,8 +82,8 @@ rotation_degrees = Vector3(0, 180, 0)
 
 [node name="Bok" type="Camera3D" parent="Trein"]
 position = Vector3(-5.72, 2.93, 0)
-rotation_degrees = Vector3(-13, -90, 0)
-fov = 68.0
+rotation_degrees = Vector3(-17, -90, 0)
+fov = 70.0
 near = 0.05
 far = 6000.0
 

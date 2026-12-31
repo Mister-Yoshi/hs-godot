@@ -455,7 +455,7 @@ func seinen_langs() -> void:
 			opschrift(String(s["naam"]), s["x"], s["y"], 1.67, -0.03, 0.11, Color(0.05, 0.05, 0.05))
 			continue
 		var smal := "_smal" if s.get("smal", false) else ""
-		var vrij_: String = beeld_van(s["groen"]["beeld"], s["groen"]["cijfer"]) if s.has("groen") else beeld_van(s["beeld"], s["cijfer"])
+		var vrij_: String = s["vrij"] if s.has("vrij") else beeld_van(s["groen"]["beeld"], s["groen"]["cijfer"]) if s.has("groen") else beeld_van(s["beeld"], s["cijfer"])
 		var mi := lichtsein(s, "stop" if s["soort"] in ["dep", "spoor"] else vrij_)
 		var vormen := seinvormen()
 		if s.get("bd", false):     # blauw BD: hier houdt het HTC-gebied op

@@ -28,17 +28,18 @@ func _initialize():
 	var mis := []; var dub := []
 	for q in [["s2", "qmx50o550"], ["qmx50o550", "s7"], ["s7", "s25"], ["s25", "s7"], ["s7", "qmx50o550", ], ["qmx50o550", "s2"], ["s24", "s25"]]:
 		if not g._vak.has(q[0] + ">" + q[1]): continue
-		var R = g.rit(q, 3); var dr = R["sporen"].filter(func(s): return not s.get("kaal", false)).map(func(s): return PackedVector2Array(s["pts"].map(func(p): return Vector2(p[0], p[1])))); var ra = R["sporen"].filter(func(s): return s["soort"] != "draad").map(func(s): return PackedVector2Array(s["pts"].map(func(p): return Vector2(p[0], p[1]))))
-		var x := 0.0
-		while x < R["lengte"]:
-			var y0 = r.spoor_y(x) if false else Bov.spoor_y(PackedVector2Array(R["spoor"].map(func(p): return Vector2(p[0], p[1]))), x) if x > R["spoor"][0][0] and x < R["spoor"][-1][0] else null
-			if y0 != null:
-				for l in [dr, ra]:
-					if not l.any(func(a): var y = Bov.spoor_y(a, x); return y != null and absf(y - y0) < 0.12): mis.append([q, x, y0])
-			x += 13.0 if x < 1500.0 or x > R["lengte"] - 1500.0 else 400.0
-		# geen twee stukken rails over elkaar (behalve waar ze echt samenkomen)
-		var hs = R["stations"][0]; for w_ in [hs["maat"].y - 5.0]:
-			var ys = ra.map(func(a): return Bov.spoor_y(a, hs["x"] + hs["na"] + 5.0)).filter(func(y): return y != null); ys.sort(); for i in range(1, ys.size()): if ys[i] - ys[i - 1] < 3.0: dub.append([q, ys[i - 1], ys[i]])
+		for sp_ in ([3, 7, 8, 9, 10] if q[0] in ["s2", "qmx50o550"] else [3]):
+			var R = g.rit(q, sp_); var dr = R["sporen"].filter(func(s): return not s.get("kaal", false)).map(func(s): return PackedVector2Array(s["pts"].map(func(p): return Vector2(p[0], p[1])))); var ra = R["sporen"].filter(func(s): return s["soort"] != "draad").map(func(s): return PackedVector2Array(s["pts"].map(func(p): return Vector2(p[0], p[1]))))
+			var x := 0.0
+			while x < R["lengte"]:
+				var y0 = r.spoor_y(x) if false else Bov.spoor_y(PackedVector2Array(R["spoor"].map(func(p): return Vector2(p[0], p[1]))), x) if x > R["spoor"][0][0] and x < R["spoor"][-1][0] else null
+				if y0 != null:
+					for l in [dr, ra]:
+						if not l.any(func(a): var y = Bov.spoor_y(a, x); return y != null and absf(y - y0) < 0.12): mis.append([q, x, y0])
+				x += 13.0 if x < 1500.0 or x > R["lengte"] - 1500.0 else 400.0
+			# geen twee stukken rails over elkaar (behalve waar ze echt samenkomen)
+			var hs = R["stations"][0]; for w_ in [hs["maat"].y - 5.0]:
+				var ys = ra.map(func(a): return Bov.spoor_y(a, hs["x"] + hs["na"] + 5.0)).filter(func(y): return y != null); ys.sort(); for i in range(1, ys.size()): if ys[i] - ys[i - 1] < 3.0 and ys[i] - ys[i - 1] > 0.01: dub.append([q, ys[i - 1], ys[i]])
 	ok(mis.is_empty(), "overal rails en een rijdraad op jouw spoor, ook in de wisselstraten %s" % [mis.slice(0, 3)]); ok(dub.is_empty(), "geen dubbele sporen %s" % [dub.slice(0, 2)])
 	# ---- twee stellen
 	r.bericht('{"hs3d":"ready"}'); var h: Dictionary = r.haltes[0]; ok(r.koppel_stel() and r.dubbel and absf(r.pos - 101.0) < 0.01 and r.lang() == 404.0, "tweede stel aangekoppeld: neus op %.0f m" % r.pos)

@@ -8,6 +8,8 @@ const STAP := 0.45            # zo hoog stap je zonder te springen
 const LANG := 1.75
 
 var dx := 0.0                 # plek van x = 0 langs de route (stukken van een lange rit, stroom.gd)
+var van := -INF               # van waar tot waar langs de route dit stuk of station geldt
+var tot := INF
 var om := false               # station een halve slag gedraaid (scripts/gewest.gd)
 var land                      # landschap.gd: hoogte van het terrein
 var poortjes: Array = []      # poortjes.gd, met scan()

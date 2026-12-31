@@ -45,7 +45,7 @@ func _plaats_buiten() -> void:
 	for h in rijden.haltes:
 		if absf(x - h["x"]) < 400.0:
 			var y: float = rijden.spoor_y(h["x"])
-			_buiten = Vector3(h["x"] + 32.0, y + (4.15 if int(h["sp"]) % 2 == 0 else -4.15), 2.35)
+			_buiten = Vector3(h["x"] + 32.0, y + (3.0 if h["id"] == "tc" else (4.15 if int(h["sp"]) % 2 == 0 else -4.15)), 2.35)
 			return
 	var vooruit: float = x + clampf(rijden.v * 1.4, 60.0, 500.0)
 	_buiten = Vector3(vooruit, rijden.spoor_y(vooruit) + 9.0, 2.6)

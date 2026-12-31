@@ -14,12 +14,16 @@ const S = N.st.filter((s) => s.gw === GW), IN = new Set(S.map((s) => s.id)), key
 const SCHEMA = { Rutledge: { s200: [28, 128], s807: [92, 66], s32: [112, 128], s4: [196, 50], s41: [204, 128], s25: [300, 50], s24: [322, 18], s42: [408, 18], s7: [300, 100], s2: [196, 196], qmx50o550: [268, 152], qmxpcuq0p: [278, 206], qmxy0yscb: [356, 206], s39: [400, 152], s548: [436, 186] } }[GW] || {};
 /* welke lijn rijdt rechtstreeks van a naar b (de DMI heeft een lijn nodig): eerst de Nimbus, dan HST, dan de rest */
 const rang = (l) => (l.mt === "nimbus" ? 8 : 0) + (l.cat === "HS" ? 4 : 0) + (l.cat === "ICD" ? 2 : 0) + (l.cat === "IC" ? 1 : 0);
+/* hoeveel minuten doet deze lijn er in de dienstregeling over (vertrek tot aankomst)? */
+const rijtijd = (l, d, a, b) => { for (const t of H.trips(l, new Date("2026-12-31T12:00:00"))) for (let i = 1; i < t.stops.length; i++) if (t.stops[i - 1].s === a && t.stops[i].s === b) return r2(t.stops[i].arr - t.stops[i - 1].dep); return null; };
 const lijn = (a, b) => { const C = []; N.ln.forEach((l) => { if (l.bus) return; const s = l.stops; for (let i = 0; i < s.length; i++) for (const d of [1, -1]) if (s[i].s === a && s[i + d] && s[i + d].s === b) { const t = (q) => parseInt(d === 1 ? q.tr : q.tb || q.tr, 10) || 1; C.push({ l, d, van: t(s[i]), naar: t(s[i + d]) }); } });
-  C.sort((x, y) => rang(y.l) - rang(x.l)); const c = C[0]; return c && { line: c.l.id, dir: c.d, label: H.lab ? H.lab(c.l, false) : c.l.cat + " " + c.l.nr, van: c.van, naar: c.naar }; };
+  C.sort((x, y) => rang(y.l) - rang(x.l)); const c = C[0]; const min = c && rijtijd(c.l, c.d, a, b); return c && { min, line: c.l.id, dir: c.d, label: H.lab ? H.lab(c.l, false) : c.l.cat + " " + c.l.nr, van: c.van, naar: c.naar }; };
 const vakken = []; N.sp.forEach((g) => { if (!IN.has(g.a) || !IN.has(g.b)) return; const A = H.st(g.a), B = H.st(g.b), h = lijn(g.a, g.b), t = lijn(g.b, g.a); if (!h || !t) { console.log("· geen lijn, dus niet te rijden: " + A.n + " – " + B.n); return; }
   const hsl = g.t === "hsl", len = H.km(A, B) * 1000; vakken.push({ a: g.a, b: g.b, len: r2(len), v: +g.v || (hsl ? 300 : 160), e: g.e || (hsl ? "25" : "3"), p: g.p || (hsl ? "hcts" : "htc"), hsl, heen: h, terug: t }); });
+/* Technicentre: ligt naast de baan achter de wisselstraat van dit station (scripts/gewest.gd), daar moet het spoor langer recht zijn */
+const TC = { station: "s2", naam: "Technicentre Rutledge", recht: 2100 };
 /* bochten per baanvak; heen en terug zijn het dezelfde bochten */
-vakken.forEach((v, i) => { v.bogen = bochten([{ x0: 0, x1: v.len, hoek: 0, hsl: v.hsl }], 151 + i * 977); });
+vakken.forEach((v, i) => { v.bogen = bochten([{ x0: 0, x1: v.len, hoek: 0, hsl: v.hsl, r0: v.a === TC.station ? TC.recht : 0, r1: v.b === TC.station ? TC.recht : 0 }], 151 + i * 977); });
 /* aan welke kant van het station komt een baanvak binnen? Een lijn die er doorheen rijdt, gaat aan de ene kant in en de andere uit */
 const kop = (id) => N.ln.every((l) => { const k = l.stops.findIndex((q) => q.s === id); return k < 0 || k === 0 || k === l.stops.length - 1; });
 const buren = (id) => vakken.flatMap((v) => (v.a === id ? [v.b] : v.b === id ? [v.a] : []));
@@ -33,8 +37,8 @@ const stations = S.filter((s) => buren(s.id).length).map((s) => { const B = bure
 const heel = JSON.parse(JSON.stringify(N)), weg = new Set(vakken.map((v) => key(v.a, v.b))); H.use(Object.assign({}, heel, { sp: heel.sp.filter((g) => weg.has(key(g.a, g.b))) }));
 const routes = {}; stations.forEach((a) => stations.forEach((b) => { if (a.id === b.id) return; const r = H.route(a.id, b.id); if (r && r.path.every((x) => IN.has(x))) routes[a.id + ">" + b.id] = r.path; }));
 /* seinbeelden van de DMI (HTC) bij elke snelheid die voorkomt */
-const cab = {}; [80, 100, DMI.htcv, 160, ...vakken.map((v) => v.v)].forEach((v) => { const c = DMI.cabFor(Math.min(v, 450)); cab[v] = { beeld: c.c, cijfer: c.t }; });
-fs.writeFileSync(UIT, JSON.stringify({ versie: 1, gemaakt: new Date().toISOString(), gewest: GW, begin: { station: "s2", spoor: 8 }, dmiUrl: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", spanningsloos: DMI.spanningsloos, hslz: DMI.hslz, htcv: DMI.htcv, stations, vakken, routes, cab }));
+const cab = {}; [40, 80, 100, DMI.htcv, 160, ...vakken.map((v) => v.v)].forEach((v) => { const c = DMI.cabFor(Math.min(v, 450)); cab[v] = { beeld: c.c, cijfer: c.t }; });
+fs.writeFileSync(UIT, JSON.stringify({ versie: 1, gemaakt: new Date().toISOString(), gewest: GW, begin: { station: "s2", spoor: 8 }, dmiUrl: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", technicentre: IN.has(TC.station) ? { station: TC.station, naam: TC.naam } : null, spanningsloos: DMI.spanningsloos, hslz: DMI.hslz, htcv: DMI.htcv, stations, vakken, routes, cab }));
 console.log("✓ " + UIT + ": " + stations.length + " stations, " + vakken.length + " baanvakken, " + Math.round(vakken.reduce((q, v) => q + v.len, 0) / 1000) + " km, " + Object.keys(routes).length + " routes");
 /* verkeer: alle treinen van HS Net op één dag die door het gewest rijden (HS.net.trips), met hun sporen en tijden (minuten na middernacht).
    Knoop: [station, aankomst, vertrek, spoor]; spoor 0 = rijdt door. Waar een trein het gewest in- of uitgaat staat null. */

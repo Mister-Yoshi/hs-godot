@@ -16,6 +16,9 @@ const UITLEG := "Te voet · muis = kijken · WASD = lopen · Shift = rennen · s
 @export var info: Label
 
 var te_voet := false
+var van_buiten := false       # C te voet: jezelf van achteren zien
+var ik                        # scripts/personage.gd: je lichaam en je handen
+var hud: Control
 var plek := Vector3.ZERO       # x, y (links), z van je voeten
 var _snel := Vector2.ZERO
 var _val := 0.0
@@ -68,6 +71,17 @@ func _ready() -> void:
 	_tip.position.y -= 70.0
 	if info:
 		info.get_parent().add_child.call_deferred(_tip)
+		_tip.visible = false           # de HUD laat de hint zien
+		info.visible = false
+		hud = preload("res://scripts/hud.gd").new()
+		hud.name = "HUD"
+		hud.rijden = rijden
+		hud.lopen = self
+		info.get_parent().add_child.call_deferred(hud)
+	ik = preload("res://scripts/personage.gd").new()
+	ik.name = "Personage"
+	add_child(ik)
+	ik.begin(self)
 
 
 func kan_uit() -> bool:
@@ -144,6 +158,15 @@ func instappen() -> bool:
 	return true
 
 
+## Waar je lichaam staat (voeten, kijkrichting), voor personage.gd.
+func lijf_plek() -> Transform3D:
+	var q := in_trein()
+	var t: Transform3D = rijden.trein.beeld(q.x, q.y, q.z) if rijden.trein.binnen(q) else route.punt(plek.x, plek.y, plek.z)
+	if rijden.trein.voor == 8 and rijden.trein.binnen(q):
+		t.basis = t.basis * Basis(Vector3.UP, PI)
+	return Transform3D(t.basis * Basis(Vector3.UP, _yaw), t.origin)
+
+
 func _zet_camera() -> void:
 	var q := in_trein()          # in de trein: vast aan het rijtuig, ook in een bocht
 	var t: Transform3D = rijden.trein.beeld(q.x, q.y, q.z + OOG) if rijden.trein.binnen(q) else route.punt(plek.x, plek.y, plek.z + OOG)
@@ -151,6 +174,16 @@ func _zet_camera() -> void:
 	if rijden.trein.voor == 8 and rijden.trein.binnen(q):
 		t.basis = t.basis * Basis(Vector3.UP, PI)      # het rijtuig staat achterstevoren in de rijrichting
 	_cam.global_basis = t.basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
+	if van_buiten:                # schuin achter je; staat daar iets, dan komt de camera dichterbij
+		var achter := Vector2(sin(_yaw), -cos(_yaw))
+		var naast := Vector2(cos(_yaw), sin(_yaw))
+		var ver := 0.5
+		while ver < 2.7:
+			var p := Vector2(plek.x, plek.y) + achter * (ver + 0.25) * cos(_pitch) + naast * 0.4
+			if route.wereld.vast(p.x, p.y, plek.z) or _trein(p.x, p.y, plek.z):
+				break
+			ver += 0.2
+		_cam.global_position += _cam.global_basis * Vector3(0.45, 0.12, ver)
 
 
 ## Staat hier de trein in de weg? Binnen en door open deuren kan je wel lopen (trein.gd).
@@ -228,6 +261,13 @@ func poortje():
 	return null
 
 
+## Sta je bij een geparkeerde Nimbus in het Technicentre? Dan het spoor, anders 0.
+func _tc_nimbus() -> int:
+	if not rijden.rijweg or not rijden.rijweg.parkeer or not hs_kaart or rijden.trein.binnen(in_trein()):
+		return 0
+	return rijden.rijweg.parkeer.nimbus_bij(plek.x, plek.y)
+
+
 func bij_automaat() -> bool:
 	return route.wereld.automaat(plek)
 
@@ -239,6 +279,13 @@ func zeg(t: String, sec := 3.0) -> void:
 
 ## E te voet: wat er het dichtst bij je is.
 func gebruik() -> String:
+	var uit := _gebruik()
+	if uit != "" and ik and not (uit in ["opstaan", "instappen", "zitten", "klimmen"]):
+		ik.reik()
+	return uit
+
+
+func _gebruik() -> String:
 	var t = rijden.trein
 	if not _zit.is_empty():
 		_sta_op()
@@ -265,6 +312,13 @@ func gebruik() -> String:
 		if uit == "nee":
 			zeg("Deur niet vrijgegeven")
 		return "deur " + uit
+	var tn := _tc_nimbus()
+	if tn:
+		if rijden.rijweg.neem_stel(tn):
+			zeg("Nimbus %02d is nu jouw trein. Stap in bij de personeelsdeur" % rijden.rijweg.stel)
+			return "stel"
+		zeg("Dat kan pas als je eigen trein ook in het Technicentre staat, zonder rijweg en met één stel")
+		return "nee"
 	var nr: int = t.bij_neus(lok)
 	if nr:
 		if not hs_kaart:
@@ -390,6 +444,8 @@ func _process(dt: float) -> void:
 	elif rijden.trein.reizigersdeur(in_trein()) != null:
 		var rd = rijden.trein.reizigersdeur(in_trein())
 		_tip.text = ("E = deur %s" % ("sluiten" if rd["vraag"] > 0.0 else "openen") + (" · F = alle deuren" if hs_kaart else "")) if rd["vrij"] else "Deur niet vrijgegeven"
+	elif _tc_nimbus():
+		_tip.text = "E = Nimbus %02d nemen" % rijden.rijweg.vloot[_tc_nimbus()][1]
 	elif rijden.trein.bij_neus(in_trein()) and hs_kaart:
 		_tip.text = "E = koppeling %s" % ("in en boegdeuren dicht" if rijden.trein.kop[rijden.trein.bij_neus(in_trein())]["wil"] else "uit")
 	elif rijden.trein.binnen(in_trein()) and not rijden.trein.stoel(in_trein()).is_empty():
@@ -414,6 +470,13 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F and hs_kaart and rijden.trein.reizigersdeur(in_trein()) != null:
 		zeg({"open": "Alle deuren open", "dicht": "Alle deuren dicht", "nee": "Deuren niet vrijgegeven"}[rijden.trein.alle_deuren()])
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_C, KEY_N]:
+		if e.keycode == KEY_C:
+			van_buiten = not van_buiten
+		else:
+			zeg("Uniform: " + ik.wissel_pak())
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_K:

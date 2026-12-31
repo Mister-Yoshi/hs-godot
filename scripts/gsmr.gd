@@ -116,6 +116,8 @@ func _kaart() -> void:
 	var kl := GROEN if baas.actief else GEEL
 	for v in baas.g.D["vakken"]:
 		draw_line(_plek(v["a"]), _plek(v["b"]), Color("ff4136", 0.75) if v["hsl"] else Color("35508f"), 5.0, true)
+	if baas.g.st.has("tc"):
+		draw_line(_plek(baas.g.tc_station()), _plek("tc"), Color(GEEL, 0.6), 4.0, true)
 	for i in range(1, pad.size()):
 		draw_line(_plek(pad[i - 1]), _plek(pad[i]), kl, 10.0, true)
 	var bu: Array = baas.g.buren(baas.plaats) if baas.kan_vragen() else []
@@ -146,12 +148,19 @@ func _kaart() -> void:
 		_t(Vector2(28, 560), "Een rijweg vragen kan als je stilstaat op een station", 24, DOF)
 	else:
 		if b:
-			_t(Vector2(28, 548), "%s, %d km" % [baas.naam(kies), roundi(b["km"])], 28, TEKST, true)
+			_t(Vector2(28, 548), "%s, %d km" % [baas.naam(kies), roundi(b["km"])] if not "tc" in b["pad"] else baas.naam(kies), 28, TEKST, true)
 			var via: Array = b["pad"].slice(1, -1)
 			var uit: String = "via " + ", ".join(via.map(func(q): return baas.naam(q))) if via else "rechtstreeks"
 			if b["kop"]:
 				uit = "kopmaken, " + uit
-			_t(Vector2(28, 580), _kort(uit, 500.0, 20), 20, DOF)
+			var sp_: int = baas.keus(kies)
+			if sp_:
+				_knop(Rect2(388, 520, 46, 58), "‹", VLAK, func(): baas.wissel_keus(kies, -1), true, 34)
+				_knop(Rect2(498, 520, 46, 58), "›", VLAK, func(): baas.wissel_keus(kies, 1), true, 34)
+				draw_style_box(_doos(GEEL, 8), Rect2(440, 524, 52, 50))
+				_t(Vector2(440, 559), str(sp_), 28, Color("0a1226"), true, 52, HORIZONTAL_ALIGNMENT_CENTER)
+				uit = "Rangeren" + (", eerst kopmaken" if b["kop"] else "") + ". Kies je spoor"
+			_t(Vector2(28, 580), _kort(uit, 500.0 if not sp_ else 350.0, 20), 20, DOF)
 		else:
 			_t(Vector2(28, 560), "Tik een station aan, of kies een cijfer", 24, DOF)
 		_knop(Rect2(556, 516, 220, 66), "Vraag rijweg", Color("0f8f5c"), func(): baas.vraag(kies), not b.is_empty())
@@ -163,7 +172,7 @@ func _kort(t: String, b: float, maat: int) -> String:
 	return t
 
 
-const LABEL := {"s2": [-1, 8], "s24": [-1, 6], "s25": [1, 8], "s7": [1, 8], "s41": [-1, -16], "s807": [0, -20], "s4": [0, -20], "s39": [0, -20], "s200": [2, 36], "qmx50o550": [2, 36]}
+const LABEL := {"s2": [-1, 8], "s24": [-1, 6], "s25": [1, 8], "s7": [1, 8], "s41": [-1, -16], "s807": [0, -20], "s4": [0, -20], "s39": [0, -20], "s200": [2, 36], "qmx50o550": [2, 36], "tc": [-1, 8]}
 
 func _label(id: String, p: Vector2, t: String, k: Color, vet: bool) -> void:
 	var f := _vet if vet else _gewoon

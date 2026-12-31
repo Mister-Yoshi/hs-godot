@@ -36,6 +36,7 @@ var _van_ := NAN
 class Samen extends RefCounted:
 	var stukken := {}
 	var stations := []
+	var vloot = null           # geparkeerde treinen in het Technicentre (vloot.gd)
 	var verkeer = null         # andere treinen houden je tegen (verkeer.gd)
 	var land:
 		get: return self
@@ -58,7 +59,7 @@ class Samen extends RefCounted:
 	func _bij(x: float) -> Array:
 		var uit := []
 		for s in stations:
-			if absf(x - s.dx) < RAND:
+			if x >= s.van and x <= s.tot:
 				uit.append(s)
 		var i := floori(x / STUK)
 		if stukken.has(i):
@@ -73,7 +74,7 @@ class Samen extends RefCounted:
 		return -0.36
 
 	func vast(x: float, y: float, z: float, r := 0.32) -> bool:
-		if verkeer and verkeer.raak(x, y, z):
+		if verkeer and verkeer.raak(x, y, z) or vloot and vloot.raak(x, y, z):
 			return true
 		for w in _bij(x):
 			var p: Vector2 = w.lok(x, y)
@@ -175,6 +176,23 @@ func _grens() -> Vector2i:
 	return Vector2i(floori(maxf(_x - ACHTER, _van_) / STUK), floori(minf(_x + VOORUIT, R["lengte"] + 1900.0) / STUK))
 
 
+## Stations hebben nummer 0, 1, …; wat er verder nog als één geheel staat (het Technicentre) 1000, 1001, …
+func _alle_st() -> Array:
+	return range(R["stations"].size()) + range(1000, 1000 + R.get("extra", []).size())
+
+
+func _st(k: int) -> Dictionary:
+	return R["stations"][k] if k < 1000 else R["extra"][k - 1000]
+
+
+func _mid(k: int) -> float:
+	return _st(k).get("mid", _st(k)["x"])
+
+
+func _reik(k: int) -> float:
+	return RAND if k < 1000 else 500.0
+
+
 ## Wat moet er nu als eerste gebouwd worden? [] = alles staat er.
 func _volgende(vlakbij := false) -> Array:
 	var g := _grens()
@@ -192,8 +210,8 @@ func _volgende(vlakbij := false) -> Array:
 		best = []
 	if best:
 		var m: float = (best[1] + 0.5) * STUK
-		for k in R["stations"].size():
-			if absf(R["stations"][k]["x"] - m) < RAND + STUK and not stations.has(k):
+		for k in _alle_st():
+			if absf(_mid(k) - m) < _reik(k) + STUK and not stations.has(k):
 				return ["station", k]
 	if (not horizon or absf(horizon["x"] - _x) > 2300.0) and (not best or af > 1500.0 or not horizon):
 		return ["horizon", _x]
@@ -206,8 +224,8 @@ func klaar() -> bool:
 	for i in range(maxi(g.x, floori((_x - 500.0) / STUK)), mini(g.y, floori((_x + 1500.0) / STUK)) + 1):
 		if not stukken.has(i):
 			return false
-	for k in R["stations"].size():
-		if absf(R["stations"][k]["x"] - _x) < RAND and not stations.has(k):
+	for k in _alle_st():
+		if absf(_mid(k) - _x) < _reik(k) and not stations.has(k):
 			return false
 	return not horizon.is_empty()
 
@@ -239,7 +257,10 @@ func _zet(sleutel: Array, d: Dictionary) -> void:
 			n.transform = _plek(d)
 		"station":
 			stations[sleutel[1]] = d
-			wereld.stations.append(d["w"])
+			if sleutel[1] >= 1000:     # het Technicentre gaat voor
+				wereld.stations.push_front(d["w"])
+			else:
+				wereld.stations.append(d["w"])
 			n.transform = _plek(d)
 	add_child(n)
 	tijden.append([sleutel[0], d["ms"], (Time.get_ticks_usec() - t) / 1000.0])
@@ -253,7 +274,7 @@ func _ruim() -> void:
 			stukken[i]["n"].queue_free()
 			stukken.erase(i)
 	for k in stations.keys():
-		var x: float = R["stations"][k]["x"]
+		var x: float = _mid(k)
 		if x < _x - ACHTER - RAND - 600.0 or x > _x + VOORUIT + RAND + 1200.0:
 			wereld.stations.erase(stations[k]["w"])
 			stations[k]["n"].queue_free()
@@ -386,9 +407,10 @@ func _maak_stuk(i: int) -> Dictionary:
 		var s: Dictionary = R["stations"][k]
 		if absf(s["x"] - a) < 3000.0:
 			land.stations.append([s["x"] - a, stad(s), s.get("om", false)])
-			if stations.has(k):
-				for v in stations[k]["vrij"]:
-					land.vrij.append([v[0] - a, v[1] - a, v[2], v[3]])
+	for d in stations.values():
+		if absf(d["x"] - a) < 3000.0:
+			for v in d["vrij"]:
+				land.vrij.append([v[0] - a, v[1] - a, v[2], v[3]])
 	w.land = land
 	land.stuk(n)
 	return {"n": n, "w": w, "x": a, "seinen": bo.vertrekseinen}
@@ -400,15 +422,19 @@ static func stad(s: Dictionary) -> float:
 
 
 func _maak_station(k: int) -> Dictionary:
-	var s: Dictionary = R["stations"][k]
+	var s: Dictionary = _st(k)
+	var tc: bool = s.get("tc", false)
+	var rand := RAND if not tc else 2300.0
 	var x: float = s["x"]
 	var n := Node3D.new()
 	n.name = "Station %s" % s["naam"]
 	var w := Wereld.new()
 	w.dx = x
 	w.om = s.get("om", false)
+	w.van = x - RAND if not tc else _mid(k) - 480.0
+	w.tot = x + RAND if not tc else _mid(k) + 480.0
 	var ps: Array = s.get("perrons", [])
-	if ps.is_empty():
+	if ps.is_empty() and not tc:
 		for p in R["perrons"]:
 			if p["station"] == s["naam"]:
 				var q: Dictionary = p.duplicate()
@@ -416,15 +442,21 @@ func _maak_station(k: int) -> Dictionary:
 				q["x1"] -= x
 				ps.append(q)
 	var land := Land.new()
-	land.bocht = Baan.Bocht.new(baan, x, x - RAND, x + RAND)
+	land.bocht = Baan.Bocht.new(baan, x, x - rand, x + rand)
 	land.bocht.om = w.om
 	land.begin = x
-	land.randen = _randen(x - RAND, x + RAND, x)
+	land.randen = _randen(x - rand, x + rand, x)
 	if w.om:
 		land.randen = land.randen.map(func(q): return [-q[0] - 202.0, -4.5 - q[2], -4.5 - q[1]])
 	land.wereld = w
 	land._zaai()
 	w.land = land
+	if tc:
+		var t = preload("res://scripts/technicentre.gd").new()
+		t.wereld = w
+		t.ouder = n
+		t.technicentre(s)
+		return {"n": n, "w": w, "x": x, "vrij": t.vrij.map(func(v): return [x - 202.0 - v[1], x - 202.0 - v[0], -4.5 - v[3], -4.5 - v[2]] if w.om else [v[0] + x, v[1] + x, v[2], v[3]])}
 	var bo := Bouwer.new()
 	bo.doel = n
 	bo.wereld = w

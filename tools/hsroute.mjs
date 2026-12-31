@@ -128,7 +128,7 @@ export function bochten(stukken, zaad = 151) { /* stukken: [{ x0, x1, hoek (rad,
   const norm = (h) => { while (h > Math.PI) h -= 2 * Math.PI; while (h < -Math.PI) h += 2 * Math.PI; return h; }, uit = [];
   let h = stukken[0].hoek; const doel = stukken.map((s, i) => (i + 1 < stukken.length ? s.hoek + norm(stukken[i + 1].hoek - s.hoek) / 2 : s.hoek));
   stukken.forEach((s, i) => {
-    const Rmin = s.hsl ? 9000 : 1900, Rmax = s.hsl ? 16000 : 4200, o = s.hsl ? 420 : 180, a = s.x0 + RECHT, b = s.x1 - RECHT;
+    const Rmin = s.hsl ? 9000 : 1900, Rmax = s.hsl ? 16000 : 4200, o = s.hsl ? 420 : 180, a = s.x0 + (s.r0 || RECHT), b = s.x1 - (s.r1 || RECHT);
     /* één boog die dh draait, ergens tussen x en tot; geeft het eind terug */
     const boog = (x, dh, R) => { const L = Math.max(o * 2.2, Math.abs(dh) * R + o), k = dh / (L - o); uit.push({ a: r2(x), b: r2(x + L), k: Math.round(k * 1e9) / 1e9, o }); h += dh; return x + L; };
     const eind = doel[i], lang = (dh, R) => Math.max(o * 2.2, Math.abs(dh) * R + o); let x = a;

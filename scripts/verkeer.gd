@@ -475,6 +475,11 @@ func _jij() -> Array:
 	var uit := []
 	if not _speler_rijdt():
 		return uit
+	if R.has("rang"):                 # rangeren naar of van het Technicentre: tot je helemaal op het uitrijspoor staat
+		var g: Dictionary = R["rang"]
+		if not g["erin"] or rijden.pos - rijden.lang() < R["stations"][g["i"]]["x"] + Gewest.TC_WISSEL + 60.0:
+			uit.append([g["i"], g["k"], g["m"], R["stations"][g["i"]]["y"]])
+		return uit
 	var ruim: float = maxf(300.0, rijden.v / 3.6 * 50.0)
 	for i in R["stations"].size():
 		for k in [-1, 1]:
@@ -485,9 +490,15 @@ func _jij() -> Array:
 
 ## Houdt een andere trein jouw vertrek tegen? Dan zijn lijn, anders "".
 func blokkeert(i: int) -> String:
+	var kant := 1
+	var m: float = Gewest.MAIN[0]
+	if R.has("rang"):
+		i = R["rang"]["i"]
+		kant = R["rang"]["k"]
+		m = R["rang"]["m"]
 	var y: float = R["stations"][i]["y"]
 	for q in _slot:
-		if q[0] == i and q[1] == 1 and _kruist(Gewest.MAIN[0], y, q[2], q[3]):
+		if q[0] == i and q[1] == kant and _kruist(m, y, q[2], q[3]):
 			return _lijn(q[4]["rit"], q[4]["s"])
 	return ""
 
@@ -644,7 +655,7 @@ func _seinen() -> void:
 		if not stroom.groen.get(k, false):
 			stroom.sein(k, true)
 	for k in stroom.groen.keys():
-		if k is Array and stroom.groen[k] and not wil.has(k):
+		if k is Array and k[0] != 100 and stroom.groen[k] and not wil.has(k):
 			stroom.sein(k, false)
 
 

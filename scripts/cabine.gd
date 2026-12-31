@@ -91,6 +91,7 @@ func tik(muis: Vector2) -> bool:
 	var q := a + r * (-a.z / r.z)
 	if absf(q.x) > _maat.x * 0.5 or absf(q.y) > _maat.y * 0.5:
 		return false
+	rijden.tik_op.emit(bok.global_transform.affine_inverse() * (_dmi.global_transform * q))
 	rijden.stuur({"hs3d": "tik", "x": q.x / _maat.x + 0.5, "y": 0.5 - q.y / _maat.y})
 	return true
 

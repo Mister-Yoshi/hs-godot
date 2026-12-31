@@ -77,6 +77,12 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 
 **Wisselstraten.** Aan elke kant van een station ligt per helft één schuin moederspoor waar de perronsporen een voor een vanaf takken; samen vormen ze een kruiswissel (`maat()` en `_wisselstraat()` in `scripts/gewest.gd`). Lange dwarsliggers, puntstukken, strijkregels en wisselmotoren: `wissels()` in `scripts/bouwer.gd`. Dit wijkt af van de HS 3D-rit op de site, die nog de oude vloeiende bogen heeft.
 
+**Technicentre Rutledge.** Naast de baan achter de wisselstraat van Rutledge Centraal: zeven sporen van 430 m (1 en 2 opstellen, 3 wasstraat, 4 tot en met 7 werkplaats). In Rutledge Centraal kies je op de GSM-R *Technicentre* en met ‹ › (of de pijltjes) een vrij spoor; terug kies je een van de 16 perrons. Je rangeert met de echte DMI in stand SH, cabinesein 40. Te voet neem je er met **E** een andere Nimbus mee; de jouwe blijft staan. De sporen en ritten staan in `scripts/gewest.gd` (`rangeer()`), de gebouwen in `scripts/technicentre.gd`, de geparkeerde treinen in `scripts/vloot.gd`. HS Net kent het Technicentre niet: de plek en de sporen zijn van de game.
+
+**HUD** (`scripts/hud.gd`): rechtsboven de dienstkaart met je haltes, linksonder de hendel, snelheid en cabinesein. De rijtijden komen uit HS Net, vertrek een minuut na de rijweg. **Tab** = aan of uit, **F1** = alle toetsen.
+
+**Personage** (`scripts/personage.gd`): je handen liggen op de hendel en gaan naar de knop die je gebruikt; te voet zie je je lichaam en met **C** jezelf van achteren. **N** wisselt tussen machinist en conducteur, in het Technicentre draag je een hesje en een helm.
+
 **Tijd.** De klok begint om 07:42 en loopt gewoon door; `scripts/dag.gd` zet de zon (eind oktober), lucht, sterren, mist, ramen, koplampen en stationsklokken erop. De vertrekborden zijn plaatjes van 07:42 en lopen niet mee.
 
 **Bochten.** HS Net kent alleen rechte lijnen op de kaart. De bochten zijn verzonnen (vast "toeval", straal 1900 m of meer, HSL 9000 m of meer) en gemeten LANGS het spoor: elk baanvak blijft precies zo lang als in HS Net. Stations liggen recht. Alles in de game rekent in meters langs de route; `scripts/baan.gd` zegt waar dat in de wereld ligt. Elk rijtuig hangt tussen zijn twee draaistellen (`zet()` in `scripts/trein.gd`).
@@ -145,4 +151,4 @@ node nimbus-export.mjs --site ../../mister-yoshi.github.io
 
 ## Verder
 - Webexport van Godot met de DMI als iframe ernaast (`JavaScriptBridge` + `postMessage`), zodat de rit op de site kan. Nooit de DMI nabouwen (zie CLAUDE.md).
-- Technicentre, eigen personage en HUD (eerst een mockup).
+- Andere treinen uit het Technicentre rijden (de DMI kent ook ICNG, TGV Réseau, TGV Duplex en ICMm).

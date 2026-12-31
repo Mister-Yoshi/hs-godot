@@ -25,6 +25,10 @@ var dmi_url := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
 ## Is maar een deel van de route gebouwd (Route > bouw_tot)? Dan komt er op tijd een melding.
 @export var bouw_tot := 0.0
 
+signal tik_op(plek: Vector3)
+signal hand(wat: String)    # welke knop de machinist indrukt, voor zijn handen (scripts/personage.gd)
+const HAND := {KEY_SPACE: "ack", KEY_P: "pan", KEY_O: "deur", KEY_ENTER: "vertrek", KEY_KP_ENTER: "vertrek", KEY_K: "koppel", KEY_T: "gsmr", KEY_H: "hoorn"}
+
 enum Fase { LADEN, INSTAPPEN, DEUREN, RIJDEN, AANGEKOMEN, VOORBIJ }
 
 var fase := Fase.LADEN
@@ -35,6 +39,8 @@ var op := false
 var noodrem := false
 var ack := false
 var cab := ""
+var cab_v := 0         # cabinesein: snelheid en kleur (g, y, b), voor de HUD
+var cab_k := ""
 var klaar := false
 var stopbord := 0.0
 var van := ""
@@ -92,6 +98,8 @@ func _ready() -> void:
 	if scherm:
 		scherm.add_child(status)
 		scherm.add_child(melding)
+		status.visible = false      # de HUD (scripts/hud.gd) laat dit zien
+		melding.visible = false
 	if ClassDB.class_exists("WebView"):
 		webview = ClassDB.instantiate("WebView")
 		webview.name = "DMI"
@@ -124,9 +132,9 @@ func zet_rit(R: Dictionary) -> void:
 	spoor.clear()
 	for pt in R["spoor"]:
 		spoor.append(Vector2(pt[0], pt[1]))
-	haltes = R["stations"]
+	haltes = R.get("haltes", R["stations"])
 	lijn = R["lijn"]["label"]
-	vanaf = 0.0
+	vanaf = float(haltes[0]["x"])
 	begin_bij = 0.0
 	_naar_halte(1)
 
@@ -258,6 +266,8 @@ func koppel_stel() -> bool:
 func _bericht() -> Dictionary:
 	if rijweg:
 		var g: Dictionary = rit["legs"][halte - 1]
+		if g.get("rang", false):          # rangeren: geen lijn uit HS Net, de DMI rijdt in stand SH
+			return {"hs3d": "start", "rang": {"len": g["len"], "van": haltes[0]["naam"], "naar": haltes[1]["naam"]}, "train": "nimbus", "lang": taal}
 		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"].map(func(z): return {"a": z["a"] - kopmaat(), "b": z["b"] + kopmaat(), "v": z["v"]}), "lang": taal}
 		if begin_bij > 0.5:
 			b["at"] = begin_bij
@@ -447,6 +457,8 @@ func bericht(json: String) -> void:
 			noodrem = bool(m.get("eb", false))
 			ack = bool(m.get("ack", false))
 			cab = String(m.get("cab", {}).get("t", ""))
+			cab_v = int(m.get("cab", {}).get("v", 0))
+			cab_k = String(m.get("cab", {}).get("c", ""))
 			zet_trein(pos)
 			if fase == Fase.RIJDEN and bouw_tot > 0.0 and pos > bouw_tot - 6000.0:
 				zeg("Nog %.1f km gebouwd spoor. Rem tot stilstand, dan R = opnieuw" % maxf(0.0, (bouw_tot - pos) / 1000.0))
@@ -483,6 +495,8 @@ func bericht(json: String) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if te_voet or not (e is InputEventKey and e.pressed and not e.echo):
 		return
+	if e.keycode in HAND:
+		hand.emit(HAND[e.keycode])
 	if rijweg and rijweg.toets(e.keycode):
 		return
 	var oud := hendel

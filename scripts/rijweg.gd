@@ -30,6 +30,11 @@ var _sein_aan := -1
 var verkeer: Node3D          # de andere treinen (scripts/verkeer.gd)
 var dag                       # zon, lucht en lampen (scripts/dag.gd)
 var klok := 27720.0           # 07:42, daarna loopt de tijd gewoon door
+const VLOOT := {2: ["nimbus", 2], 4: ["nimbus", 3], 5: ["icng", 1], 6: ["mr08", 1], 7: ["tgvd", 1]}      # wat er bij het begin in het Technicentre staat
+var vloot := VLOOT.duplicate(true)       # spoor in het Technicentre -> [soort, nummer]
+var stel := 1                 # nummer van jouw Nimbus
+var spoor_keus := 0           # gekozen spoor, in het Technicentre of aan het perron
+var parkeer: Node3D           # de geparkeerde treinen (scripts/vloot.gd)
 var _treinen := {}
 var _stop := ""               # hoe netjes je stopte, voor de volgende melding
 
@@ -52,6 +57,7 @@ func begin(r) -> void:
 	dag.name = "Dag"
 	add_child(dag)
 	dag.begin(self)
+	_plan_tijden()
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(800, 600)
 	_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -123,6 +129,97 @@ func _verkeer() -> void:
 	route.stroom.wereld.verkeer = verkeer
 	if dag:
 		verkeer.licht(dag.donker)
+	_parkeer()
+
+
+## De treinen in het Technicentre neerzetten.
+func _parkeer() -> void:
+	if parkeer:
+		parkeer.free()
+		parkeer = null
+	if not route.R.has("extra"):
+		return
+	parkeer = preload("res://scripts/vloot.gd").new()
+	parkeer.name = "Vloot"
+	route.add_child(parkeer)
+	parkeer.begin(self, route.R["extra"][0])
+	route.stroom.wereld.vloot = parkeer
+
+
+## Sporen waaruit je kunt kiezen als je hierheen vraagt: vrij in het Technicentre, of alle perrons als je daar vandaan komt.
+func sporen(naar: String) -> Array:
+	if naar == "tc":
+		return range(1, g.TC_Y.size() + 1).filter(func(i): return not vloot.has(i))
+	if plaats == "tc":
+		return range(1, int(g.st[naar]["n"]) + 1)
+	return []
+
+
+func keus(naar: String) -> int:
+	var b := sporen(naar)
+	if b.is_empty():
+		return 0
+	if not spoor_keus in b:
+		spoor_keus = 3 if naar == "tc" and 3 in b else (8 if naar != "tc" and 8 in b else b[0])
+	return spoor_keus
+
+
+func wissel_keus(naar: String, stap: int) -> void:
+	var b := sporen(naar)
+	if b:
+		spoor_keus = b[posmod(b.find(keus(naar)) + stap, b.size())]
+		scherm.queue_redraw()
+
+
+## Een andere Nimbus uit het Technicentre nemen; de jouwe blijft staan waar hij staat.
+func neem_stel(sp_: int) -> bool:
+	if plaats != "tc" or actief or rijden.dubbel or rijden.v > 0.5 or not vloot.has(sp_) or vloot[sp_][0] != "nimbus":
+		return false
+	var nieuw: int = vloot[sp_][1]
+	vloot.erase(sp_)
+	vloot[sp] = ["nimbus", stel]
+	stel = nieuw
+	sp = sp_
+	var i := _hier()
+	var h: Dictionary = rijden.haltes[i]
+	var y: float = g.TC_Y[sp - 1]
+	h["y"] = -4.5 - y if h["om"] else y
+	h["sp"] = sp
+	var R: Dictionary = route.R
+	var nw: Dictionary = g.rangeer(R["rang"]["erin"], R["rang"]["sp"] if R["rang"]["erin"] else sp, sp if R["rang"]["erin"] else R["rang"]["sp"])
+	rijden.spoor.clear()
+	for pt in nw["spoor"]:
+		rijden.spoor.append(Vector2(pt[0], pt[1]))
+	R["spoor"] = nw["spoor"]
+	rijden.zet_trein(rijden.pos)
+	_parkeer()
+	return true
+
+
+## Wanneer hoor je waar te zijn? Vertrek over een minuut, daarna de rijtijden van HS Net met een minuut halteren.
+var _plan: Array = []
+func _plan_tijden() -> void:
+	_plan.clear()
+	if not rijden.rit.has("legs"):
+		return
+	var t := ceilf(nu() / 60.0) * 60.0 + 60.0
+	_plan.append(t)
+	for l in rijden.rit["legs"]:
+		if l.get("min") == null:
+			_plan.append(NAN)
+			continue
+		t += float(l["min"]) * 60.0
+		_plan.append(t)
+		t += 60.0
+
+
+## Tijd bij halte i, met de vertraging erachter als je te laat bent.
+func plantijd(i: int) -> String:
+	if not actief or i >= _plan.size() or is_nan(_plan[-1]):
+		return ""
+	var t := int(_plan[i]) % 86400
+	var laat := int((nu() - _plan[i]) / 60.0) if i == rijden.halte else 0
+	return "%02d:%02d%s" % [t / 3600, t / 60 % 60, " +%d" % laat if laat > 0 else ""]
 
 
 ## Seconden na middernacht; na middernacht telt hij tot 3 uur door (dan is de dienstregeling van die dag klaar).
@@ -135,6 +232,7 @@ func zet_klok(t: float) -> void:
 	if verkeer:
 		verkeer.klok = klok
 	_verkeer()
+	_plan_tijden()
 
 
 ## Je springt vooruit: dan is het ook later.
@@ -188,7 +286,8 @@ func vraag(naar: String) -> bool:
 	if b.is_empty():
 		return false
 	log.clear()
-	zeg("ik", "Verkeersleiding, %s in %s. Rijweg naar %s graag." % [TREIN, naam(plaats), naam(naar)])
+	var k := keus(naar)
+	zeg("ik", "Verkeersleiding, %s in %s. Rijweg naar %s%s graag." % [TREIN, naam(plaats), naam(naar), ", spoor %d," % k if k else ""])
 	doel = naar
 	_straks = func(): _antwoord(b)
 	_tel = 1.4
@@ -199,6 +298,10 @@ func _antwoord(b: Dictionary) -> void:
 	delen = b["delen"]
 	actief = true
 	var eerste: String = b["pad"][1]
+	if "tc" in b["pad"]:
+		_volgend_deel()
+		zeg("vl", "%s, rijweg ingesteld naar %s, spoor %d. Rangeren, hoogstens 40.%s" % [TREIN, naam(doel), spoor_keus, " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else ""])
+		return
 	var t := "%s, rijweg ingesteld naar %s" % [TREIN, naam(doel)]
 	t += ", spoor %d." % int(g.lijn(plaats, eerste)["naar"]) if eerste == doel else ". Eerste halte %s, spoor %d." % [naam(eerste), int(g.lijn(plaats, eerste)["naar"])]
 	_volgend_deel()
@@ -218,14 +321,18 @@ func _volgend_deel() -> void:
 	if om:
 		af = -af
 	trein.voor = nieuw
-	var R: Dictionary = g.rit(deel, sp)
+	var R: Dictionary = g.rangeer(deel[1] == "tc", sp, spoor_keus) if "tc" in deel else g.rit(deel, sp)
+	if R.has("rang"):
+		R["rang"]["sp"] = sp if deel[1] == "tc" else spoor_keus
 	_donker()
-	route.nieuwe_rit(R, af + rijden.kopmaat())
+	var x0: float = R["haltes"][0]["x"] if R.has("haltes") else 0.0
+	route.nieuwe_rit(R, x0 + af + rijden.kopmaat())
 	rijden.zet_rit(R)
-	rijden.vanaf = af
-	rijden.pos = af + rijden.kopmaat()
+	rijden.vanaf = x0 + af
+	rijden.pos = x0 + af + rijden.kopmaat()
 	rijden.zet_trein(rijden.pos)
 	_verkeer()
+	_plan_tijden()
 	_sein(0, vrij())
 	rijden.hendel = 0
 	if rijden.klaar:
@@ -242,6 +349,10 @@ func _hier() -> int:
 
 
 func _sein(i: int, aan: bool) -> void:
+	if rijden.haltes[i]["id"] == "tc":        # uitrijsein van het Technicentre: wit licht, voorzichtig rijden
+		route.stroom.sein([100, int(rijden.haltes[i]["sp"]), not rijden.haltes[i]["om"]], aan)
+		_sein_aan = i if aan else -1
+		return
 	route.stroom.sein(i, aan)
 	_sein_aan = i if aan else -1
 
@@ -360,6 +471,9 @@ func toets(k: int) -> bool:
 			return true
 		if k >= KEY_1 and k <= KEY_9:
 			scherm.cijfer(k - KEY_1)
+			return true
+		if k in [KEY_LEFT, KEY_RIGHT] and kan_vragen() and scherm.kies != "":
+			wissel_keus(scherm.kies, 1 if k == KEY_RIGHT else -1)
 			return true
 		if k == KEY_BACKSPACE:
 			toon(false)
