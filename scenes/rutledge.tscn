@@ -1,8 +1,9 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/route.gd" id="1_route"]
 [ext_resource type="Script" path="res://scripts/kijken.gd" id="2_kijk"]
 [ext_resource type="PackedScene" path="res://modellen/nimbus.glb" id="3_nimbus"]
+[ext_resource type="Script" path="res://scripts/rijden.gd" id="4_rijden"]
 
 [sub_resource type="PhysicalSkyMaterial" id="lucht_ochtend"]
 rayleigh_coefficient = 2.0
@@ -97,3 +98,8 @@ script = ExtResource("2_kijk")
 bok = NodePath("../Trein/Bok")
 perron = NodePath("../Perroncamera")
 info = NodePath("../Scherm/Info")
+
+[node name="Rijden" type="Node" parent="." node_paths=PackedStringArray("trein", "scherm")]
+script = ExtResource("4_rijden")
+trein = NodePath("../Trein")
+scherm = NodePath("../Scherm")

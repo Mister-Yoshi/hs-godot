@@ -14,13 +14,33 @@ De Nimbus TGV op spoor 8 in **Rutledge Centraal**, in ochtendlicht, in [Godot 4.
 | muiswiel | zoomen |
 | Esc | stoppen |
 
+## Rijden met de echte DMI
+De DMI van de site (`HS_DMI.html?hs3d=1`) draait rechtsonder in een webview en rekent alles: snelheid, remmen, bewaking en cabinesein. `scripts/rijden.gd` stuurt alleen de hendel door en zet de trein op de plek die de DMI geeft.
+
+1. Eenmalig: **AssetLib** (bovenaan in de editor) → zoek **Godot WRY** → *Download* → *Install*. Daarna Godot herstarten. De add-on komt in `addons/godot_wry/` en gaat niet mee in git.
+2. **F5**. Even wachten tot de DMI geladen is ("Instappen in Rutledge Centraal").
+3. **Enter** = vertrek, dan rijden naar het stopbord op spoor 10 in Rutledge Airport.
+
+| Toets | Wat |
+|---|---|
+| Enter | Vertrek |
+| W of pijl omhoog / S of pijl omlaag | hendel +10% / −10% |
+| X | hendel nul |
+| B | volle rem |
+| Spatie | ACK (na een noodrem: eerst stilstaan) |
+| R | opnieuw (bij stilstand) |
+
+Zonder internet of zonder de add-on blijft de scène gewoon staan, met een melding linksboven.
+
+**Brug.** De DMI stuurt elk bericht als JSON-tekst naar `window.ipc.postMessage` (dat zet Godot WRY in de pagina; komt binnen als het signaal `ipc_message`); Godot stuurt terug met `window.postMessage(bericht, location.origin)`. Controle zonder Godot: `node tools/test/dmi_brug.mjs --site ../mister-yoshi.github.io` (een browser speelt Godot WRY na, met de echte DMI en de laatste back-up van HS Net). Het script zelf: `godot --headless --path . -s res://tests/rijden_test.gd`.
+
 ## Waar alles vandaan komt (één waarheid)
 
 | Onderdeel | Bron | In Godot |
 |---|---|---|
 | Route, sporen, wissels, perrons, portalen, seinen, borden | **HS Net** via `tools/hsroute.mjs` (laadt de echte `hs-net.js`) | `data/route-…json`, getekend door `scripts/route.gd` |
 | De Nimbus (8 rijtuigen, 202 m) | `hs-nimbus3d.js` van de site via `tools/nimbus-export.mjs` | `modellen/nimbus.glb`, 180° gedraaid (neus naar +X) |
-| Snelheid, bewaking, cabinesein (later) | de **echte HS DMI** | nog niet: zie *Verder* |
+| Snelheid, bewaking, cabinesein | de **echte HS DMI** | webview rechtsonder, `scripts/rijden.gd` |
 
 **Assen.** Het routebestand is in meters: `x` langs de route (0 = stopplaats in het vertrekstation), `y` naar links, `z` omhoog. In Godot: `X = x`, `Y = z`, `Z = −y`. In Hoggynesië rijd je links; de machinist zit links (camera *Bok*).
 
@@ -41,6 +61,7 @@ node nimbus-export.mjs --site ../../mister-yoshi.github.io --uit ../modellen/nim
 ```
 
 ## Verder
-- Rijden met de **echte DMI**: webexport van Godot met de DMI als iframe ernaast (`JavaScriptBridge` + `postMessage`), of op de pc een webview-add-on. Nooit de DMI nabouwen (zie CLAUDE.md).
+- Webexport van Godot met de DMI als iframe ernaast (`JavaScriptBridge` + `postMessage`), zodat de rit op de site kan. Nooit de DMI nabouwen (zie CLAUDE.md).
+- De DMI als scherm in de cabine in plaats van rechtsonder; deuren open en dicht.
 - Tijd van de dag kiezen (ochtend, middag, zonsondergang, nacht met perronlampen).
 - Echte modellen voor seinen (Infrabel-vorm, HTC), CAB/HTC-borden, perronkappen en stations.

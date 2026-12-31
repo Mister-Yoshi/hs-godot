@@ -1,0 +1,229 @@
+extends Node
+## HS Godot: rijden met de ECHTE HS DMI (HS_DMI.html?hs3d=1) in een webview (add-on Godot WRY).
+## Dit script rekent niets na: de DMI rekent snelheid, remmen, bewaking en cabinesein.
+## Wij sturen de hendel door en zetten de trein op `pos` uit de DMI, langs het spoor van de trein uit het routebestand.
+##
+## Brug: de DMI stuurt elk bericht als JSON-tekst naar window.ipc.postMessage, dat Godot WRY in de pagina zet
+## (zie HS_DMI.html, h3Say); het komt hier binnen als het signaal ipc_message. Terug gaat het via window.postMessage.
+
+const DMI_URL := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
+
+@export_file("*.json") var route_bestand := "res://data/route-rutledge-centraal-rutledge-airport.json"
+@export var trein: Node3D
+@export var scherm: CanvasLayer
+## Grootte van de DMI rechtsonder (pixels).
+@export var dmi_grootte := Vector2(560, 420)
+## Taal van de DMI: nl of fr (de DMI kent geen Duits).
+@export var taal := "nl"
+
+enum Fase { LADEN, INSTAPPEN, RIJDEN, AANGEKOMEN, VOORBIJ }
+
+var fase := Fase.LADEN
+var hendel := 0  # −100 … 100, stappen van 10, zoals op de site
+var pos := 0.0
+var v := 0.0
+var op := false
+var noodrem := false
+var ack := false
+var cab := ""
+var klaar := false
+var stopbord := 0.0
+var trein_lengte := 202.0
+var spoor: Array[Vector2] = []
+var start_bericht := {}
+var webview: Control
+var status: Label
+var melding: Label
+var verstuurd: Array[String] = []  # voor de test: wat er naar de DMI ging
+var _ping := 0.0
+
+
+func _ready() -> void:
+	if not lees_route():
+		return
+	zet_trein(0.0)
+	status = Label.new()
+	status.position = Vector2(20, 70)
+	status.add_theme_font_size_override("font_size", 18)
+	status.add_theme_constant_override("outline_size", 6)
+	status.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.09, 0.85))
+	melding = status.duplicate()
+	melding.position = Vector2(20, 100)
+	melding.add_theme_color_override("font_color", Color(1.0, 0.79, 0.09))
+	if scherm:
+		scherm.add_child(status)
+		scherm.add_child(melding)
+	if ClassDB.class_exists("WebView"):
+		webview = ClassDB.instantiate("WebView")
+		webview.name = "DMI"
+		webview.set("url", DMI_URL)
+		webview.set("autoplay", true)
+		webview.set("focused_when_created", false)
+		webview.set("forward_input_events", true)
+		webview.size = dmi_grootte
+		if scherm:
+			scherm.add_child(webview)
+		_plaats()
+		get_viewport().size_changed.connect(_plaats)
+		webview.connect("ipc_message", bericht)
+		webview.connect("page_load_finished", func(_u): _brug())
+		zeg("HS DMI laden…")
+	else:
+		zeg("Installeer eerst de add-on Godot WRY (AssetLib), dan komt de DMI rechtsonder.")
+
+
+func _plaats() -> void:
+	if not webview:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	webview.position = vp - dmi_grootte - Vector2(16, 16)
+	if webview.has_method("resize"):
+		webview.call("resize")
+
+
+func _brug() -> void:
+	stuur({"hs3d": "ping"})  # de DMI antwoordt met ready zodra HS Net geladen is
+
+
+func zeg(t: String) -> void:
+	if melding:
+		melding.text = t
+
+
+## Het routebestand lezen: spoor van de trein als y(x), treinlengte, stopbord en het startbericht voor de DMI.
+func lees_route() -> bool:
+	var j = JSON.parse_string(FileAccess.get_file_as_string(route_bestand))
+	if typeof(j) != TYPE_DICTIONARY:
+		push_error("HS: routebestand niet gelezen: %s" % route_bestand)
+		return false
+	spoor.clear()
+	for s in j["sporen"]:
+		if String(s["id"]).begins_with("trein"):
+			for pt in s["pts"]:
+				spoor.append(Vector2(pt[0], pt[1]))
+	spoor.sort_custom(func(a, b): return a.x < b.x)
+	if spoor.size() < 2:
+		push_error("HS: geen spoor van de trein in het routebestand")
+		return false
+	trein_lengte = float(j.get("trein", {}).get("lengte", 202.0))
+	stopbord = float(j["lengte"])
+	start_bericht = (j["dmi"]["start"] as Dictionary).duplicate(true)
+	start_bericht["lang"] = taal
+	return true
+
+
+func spoor_y(x: float) -> float:
+	if x <= spoor[0].x:
+		return spoor[0].y
+	for i in range(1, spoor.size()):
+		if x <= spoor[i].x:
+			var a := spoor[i - 1]
+			var b := spoor[i]
+			return lerpf(a.y, b.y, (x - a.x) / (b.x - a.x)) if b.x > a.x else b.y
+	return spoor[-1].y
+
+
+## Stijf stel zoals op de site: neus op het spoor, richting naar de staart (koorde over de treinlengte).
+## Assen: X = x, Y = z, Z = −y.
+func zet_trein(p: float) -> void:
+	if not trein:
+		return
+	var y := spoor_y(p)
+	var ys := spoor_y(p - trein_lengte)
+	trein.position = Vector3(p, 0.16, -y)
+	trein.rotation = Vector3(0.0, atan2(y - ys, trein_lengte), 0.0)
+
+
+func stuur(m: Dictionary) -> void:
+	var s := JSON.stringify(m)
+	verstuurd.append(s)
+	if webview:
+		# de DMI is zelf het bovenste venster: postMessage naar zichzelf (zie HS_DMI.html)
+		webview.call("eval", "window.postMessage(%s,location.origin)" % s)
+
+
+func start() -> void:
+	hendel = 0
+	fase = Fase.LADEN
+	stuur(start_bericht)
+
+
+## Berichten van de DMI (via ipc.postMessage).
+func bericht(json: String) -> void:
+	var m = JSON.parse_string(json)
+	if typeof(m) != TYPE_DICTIONARY:
+		return
+	match String(m.get("hs3d", "")):
+		"ready":
+			if not klaar:
+				klaar = true
+				start()
+		"err":
+			zeg("HS DMI: fout (%s)" % m.get("why", "?"))
+		"route":
+			var stops: Array = m.get("stops", [])
+			if stops.size():
+				stopbord = float(stops[-1]["pos"])
+			fase = Fase.INSTAPPEN
+			zeg("Instappen in Rutledge Centraal. Enter = Vertrek")
+		"st":
+			pos = float(m.get("pos", 0.0))
+			v = float(m.get("v", 0.0))
+			op = float(m.get("on", 0)) != 0.0
+			noodrem = bool(m.get("eb", false))
+			ack = bool(m.get("ack", false))
+			cab = String(m.get("cab", {}).get("t", ""))
+			zet_trein(pos)
+			if fase == Fase.RIJDEN and not op and v < 0.5:
+				fase = Fase.AANGEKOMEN
+				var d := pos - stopbord
+				zeg("Aangekomen in Rutledge Airport, spoor 10: %+.1f m van het stopbord. %s  (R = opnieuw)" % [d, "Netjes gestopt!" if absf(d) <= 20.0 else "Te ver van het stopbord."])
+			elif fase == Fase.RIJDEN and op and pos > stopbord + 150.0:
+				fase = Fase.VOORBIJ
+				stuur({"hs3d": "hold", "on": 1})
+				zeg("Stopbord voorbij! Remmen en opnieuw beginnen (R).")
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	var oud := hendel
+	match e.keycode:
+		KEY_W, KEY_UP:
+			hendel = mini(100, hendel + 10)
+		KEY_S, KEY_DOWN:
+			hendel = maxi(-100, hendel - 10)
+		KEY_X:
+			hendel = 0
+		KEY_B:
+			hendel = -100
+		KEY_SPACE:
+			stuur({"hs3d": "ack"})
+		KEY_ENTER, KEY_KP_ENTER:
+			if fase == Fase.INSTAPPEN:
+				stuur({"hs3d": "snd"})
+				stuur({"hs3d": "hold", "on": 0})
+				fase = Fase.RIJDEN
+				zeg("Vertrek! W/S = hendel, X = nul, B = volle rem, spatie = ACK")
+		KEY_R:
+			if klaar and v < 0.5:
+				start()
+	if hendel != oud:
+		stuur({"hs3d": "lv", "lv": hendel / 100.0})
+
+
+func _process(dt: float) -> void:
+	# zolang de DMI nog niet klaar is: af en toe vragen of HS Net geladen is
+	if webview and not klaar:
+		_ping += dt
+		if _ping > 1.5:
+			_ping = 0.0
+			_brug()
+	if status and klaar:
+		var h := "nul"
+		if hendel > 0:
+			h = "gas %d%%" % hendel
+		elif hendel < 0:
+			h = "rem %d%%" % -hendel
+		status.text = "Hendel %s   %.0f km/h   cab %s   nog %.0f m%s" % [h, v, cab, maxf(0.0, stopbord - pos),
+			"   NOODREM: stilstaan, dan spatie (ACK)" if noodrem else ("   spatie = ACK" if ack else "")]

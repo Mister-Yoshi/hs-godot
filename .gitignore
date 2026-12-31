@@ -9,3 +9,5 @@ node_modules/
 # door Godot uit nimbus.glb gehaald (bij het importeren opnieuw gemaakt)
 modellen/nimbus_*.png
 modellen/nimbus_*.png.import
+# add-on Godot WRY (via AssetLib installeren, zie README)
+addons/godot_wry/
