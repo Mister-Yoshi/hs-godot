@@ -229,7 +229,7 @@ func _op_de_bok(dt: float, cam: Camera3D) -> void:
 		_geen_arm(-1)
 		_geen_arm(1)
 		return
-	var hendel: Node3D = rijden.trein.find_child("Rijtuig_%d_Cabine_Hendel_Greep" % rijden.trein.bezet, true, false)
+	var hendel: Node3D = rijden.trein.hendel_greep()
 	var rust := {-1: Vector3(-0.23, -0.51, -0.66), 1: Vector3(0.80, -0.55, -0.39)}
 	if hendel and hendel is MeshInstance3D:
 		rust[1] = b.affine_inverse() * (hendel.global_transform * hendel.get_aabb().get_center()) + Vector3(0, 0.022, 0.0)

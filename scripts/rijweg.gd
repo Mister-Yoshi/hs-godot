@@ -4,8 +4,8 @@ extends Node
 ## dan loop je naar de andere cabine en gaat de rijweg vanaf daar verder. Bij de HSL hoort een radiowissel: een andere verkeersleiding.
 
 const Gsmr := preload("res://scripts/gsmr.gd")
-const TREIN := "HST 151"
 
+var meld := "HST 151"         # hoe jouw trein zich meldt (trein.gd, SOORTEN)
 var rijden
 var trein
 var route
@@ -31,7 +31,7 @@ var dag                       # zon, lucht en lampen (scripts/dag.gd)
 var klok := 27720.0           # 07:42, daarna loopt de tijd gewoon door
 const VLOOT := {2: ["nimbus", 2], 4: ["nimbus", 3], 5: ["icng", 1], 6: ["mr08", 1], 7: ["tgvd", 1]}      # wat er bij het begin in het Technicentre staat
 var vloot := VLOOT.duplicate(true)       # spoor in het Technicentre -> [soort, nummer]
-var stel := 1                 # nummer van jouw Nimbus
+var stel := 1                 # nummer van jouw trein
 var spoor_keus := 0           # gekozen spoor, in het Technicentre of aan het perron
 var parkeer: Node3D           # de geparkeerde treinen (scripts/vloot.gd)
 var _treinen := {}
@@ -175,14 +175,15 @@ func wissel_keus(naar: String, stap: int) -> void:
 		scherm.queue_redraw()
 
 
-## Een andere Nimbus uit het Technicentre nemen; de jouwe blijft staan waar hij staat.
+## Een andere trein uit het Technicentre nemen; de jouwe blijft staan waar hij staat.
 func neem_stel(sp_: int) -> bool:
-	if plaats != "tc" or actief or rijden.dubbel or rijden.v > 0.5 or not vloot.has(sp_) or vloot[sp_][0] != "nimbus":
+	if plaats != "tc" or actief or rijden.dubbel or rijden.v > 0.5 or not vloot.has(sp_):
 		return false
-	var nieuw: int = vloot[sp_][1]
+	var nieuw: Array = vloot[sp_]
 	vloot.erase(sp_)
-	vloot[sp] = ["nimbus", stel]
-	stel = nieuw
+	vloot[sp] = [trein.soort, stel]
+	stel = nieuw[1]
+	_soort(nieuw[0])
 	sp = sp_
 	var i := _hier()
 	var h: Dictionary = rijden.haltes[i]
@@ -196,11 +197,38 @@ func neem_stel(sp_: int) -> bool:
 		rijden.spoor.append(Vector2(pt[0], pt[1]))
 	R["spoor"] = nw["spoor"]
 	rijden.vanaf = float(h["x"]) - rijden.dmi_pos      # de nieuwe trein staat waar hij geparkeerd stond
-	rijden.pos = float(h["x"])
+	rijden.pos = float(h["x"]) + rijden.kopmaat()
 	_stop = ""
-	rijden.zeg("Nimbus %02d op spoor %d. Stap in, en vraag met de GSM-R (T) een rijweg: het uitrijsein staat nog op rood" % [stel, sp])
+	rijden.zeg("%s %02d op spoor %d. Stap in, en vraag met de GSM-R (T) een rijweg: het uitrijsein staat nog op rood" % [trein.SOORTEN[trein.soort][0], stel, sp])
 	rijden.zet_trein(rijden.pos)
 	_parkeer()
+	return true
+
+
+func _soort(k: String) -> void:
+	trein.wissel(k)
+	meld = trein.SOORTEN[k][1]
+	g.meld = meld
+	rijden.lijn = meld
+	g.hsl = trein.SOORTEN[k][2]
+	if scherm:
+		rijden.cabine.gsmr_beeld(_vp.get_texture())
+		scherm.queue_redraw()
+
+
+## Een andere soort trein laten klaarzetten (M), op de plek van de jouwe: aan een perron of in het Technicentre, bij stilstand en zonder rijweg.
+func materieel(stap := 1) -> bool:
+	if actief or rijden.v > 0.5 or rijden.dubbel:
+		rijden.zeg("Een andere trein kiezen kan bij stilstand, zonder rijweg en met één stel")
+		return false
+	var s: Array = trein.SOORTEN.keys()
+	var af: float = rijden.pos - rijden.kopmaat()
+	_soort(s[posmod(s.find(trein.soort) + stap, s.size())])
+	stel = 1
+	rijden.pos = af + rijden.kopmaat()
+	rijden.stopbord = float(rijden.haltes[rijden.halte].get("stop", float(rijden.haltes[rijden.halte]["x"]) + rijden.kopmaat()))
+	rijden.zet_trein(rijden.pos)
+	rijden.zeg("%s: %d m, %s. M = volgende trein, Shift+M = vorige, T = rijweg vragen" % [trein.SOORTEN[trein.soort][0], roundi(trein.STEL), "ook voor de HSL" if g.hsl else "niet op de HSL"])
 	return true
 
 
@@ -292,10 +320,13 @@ func vraag(naar: String) -> bool:
 		return false
 	var b := bekijk(naar)
 	if b.is_empty():
+		if not g.hsl and not g.D["routes"].get(plaats + ">" + naar, []).is_empty():
+			log.clear()
+			zeg("vl", "%s, naar %s kan alleen over de HSL, en daar mag een %s niet op (geen HCTS)." % [meld, naam(naar), trein.SOORTEN[trein.soort][0]])
 		return false
 	log.clear()
 	var k := keus(naar)
-	zeg("ik", "Verkeersleiding, %s in %s. Rijweg naar %s%s graag." % [TREIN, naam(plaats), naam(naar), ", spoor %d," % k if k else ""])
+	zeg("ik", "Verkeersleiding, %s in %s. Rijweg naar %s%s graag." % [meld, naam(plaats), naam(naar), ", spoor %d," % k if k else ""])
 	doel = naar
 	_straks = func(): _antwoord(b)
 	_tel = 1.4
@@ -308,9 +339,9 @@ func _antwoord(b: Dictionary) -> void:
 	var eerste: String = b["pad"][1]
 	if "tc" in b["pad"]:
 		_volgend_deel()
-		zeg("vl", "%s, rijweg ingesteld naar %s, spoor %d. Rangeren, hoogstens 40.%s" % [TREIN, naam(doel), spoor_keus, " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else ""])
+		zeg("vl", "%s, rijweg ingesteld naar %s, spoor %d. Rangeren, hoogstens 40.%s" % [meld, naam(doel), spoor_keus, " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else ""])
 		return
-	var t := "%s, rijweg ingesteld naar %s" % [TREIN, naam(doel)]
+	var t := "%s, rijweg ingesteld naar %s" % [meld, naam(doel)]
 	t += ", spoor %d." % spoor_keus if eerste == doel else ". Eerste halte %s, spoor %d." % [naam(eerste), int(g.lijn(plaats, eerste)["naar"])]
 	_volgend_deel()
 	t += " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else " Goede reis."
@@ -375,7 +406,7 @@ func neem_plaats(nr: int) -> void:
 	if nr != trein.bezet:
 		trein.neem_plaats(nr, rijden.cabine.bok)
 	if actief and wacht_kop and _voor(delen[0]) == nr:
-		zeg("vl", "%s, je mag vertrekken naar %s. Goede reis." % [TREIN, naam(delen[0][1])])
+		zeg("vl", "%s, je mag vertrekken naar %s. Goede reis." % [meld, naam(delen[0][1])])
 		_volgend_deel()
 
 
@@ -419,9 +450,9 @@ func wissel_radio() -> void:
 		return
 	radio = radio_moet
 	log.clear()
-	zeg("ik", "Verkeersleiding %s, hier %s." % [radio, TREIN])
+	zeg("ik", "Verkeersleiding %s, hier %s." % [radio, meld])
 	_straks = func():
-		zeg("vl", "%s, goed te horen. %s" % [TREIN, "Welkom op de HSL, je bestemming is %s." % naam(doel) if radio == "HSL" else "Je bestemming blijft %s." % naam(doel)])
+		zeg("vl", "%s, goed te horen. %s" % [meld, "Welkom op de HSL, je bestemming is %s." % naam(doel) if radio == "HSL" else "Je bestemming blijft %s." % naam(doel)])
 		if rijden.fase == rijden.Fase.INSTAPPEN and vrij():
 			_sein(rijden.halte - 1, true)
 			klaar_voor_vertrek()
@@ -449,19 +480,19 @@ func aangekomen(af: float) -> void:
 		rijden.fase = rijden.Fase.INSTAPPEN
 		log.clear()
 		if radio == radio_moet:
-			zeg("vl", "%s, je mag door naar %s, spoor %d." % [TREIN, rijden.haltes[rijden.halte]["naam"], int(rijden.haltes[rijden.halte]["sp"])])
+			zeg("vl", "%s, je mag door naar %s, spoor %d." % [meld, rijden.haltes[rijden.halte]["naam"], int(rijden.haltes[rijden.halte]["sp"])])
 		_sein(rijden.halte - 1, vrij())
 		rijden.zeg(stop + " Enter = verder naar %s" % rijden.haltes[rijden.halte]["naam"] if vrij() else stop + " Sein rood: eerst de radiowissel (T, dan Enter)")
 		rijden.start()
 	elif not delen.is_empty():
 		wacht_kop = true
 		log.clear()
-		zeg("vl", "%s, hier kopmaken voor %s. %s, je rijweg ligt dan klaar." % [TREIN, naam(doel), "Ga naar de andere kop (Enter)" if rijden.dubbel else "Loop naar de andere cabine"])
+		zeg("vl", "%s, hier kopmaken voor %s. %s, je rijweg ligt dan klaar." % [meld, naam(doel), "Ga naar de andere kop (Enter)" if rijden.dubbel else "Loop naar de andere cabine"])
 		rijden.zeg(stop + " Kopmaken: %s" % ("Enter = over het perron naar de andere kop" if rijden.dubbel else "E = opstaan, loop door de trein naar de andere cabine"))
 	else:
 		actief = false
 		log.clear()
-		zeg("vl", "%s, welkom in %s. Vraag een nieuwe rijweg als je verder wilt." % [TREIN, h["naam"]])
+		zeg("vl", "%s, welkom in %s. Vraag een nieuwe rijweg als je verder wilt." % [meld, h["naam"]])
 		rijden.zeg(stop + " T = GSM-R voor je volgende rijweg")
 	scherm.kies = ""
 
@@ -472,6 +503,9 @@ func aangekomen(af: float) -> void:
 func toets(k: int) -> bool:
 	if k == KEY_T:
 		toon(not open())
+		return true
+	if k == KEY_M:
+		materieel(-1 if Input.is_key_pressed(KEY_SHIFT) else 1)
 		return true
 	if k == KEY_Z:
 		rijden.zeg(dag.spring(Input.is_key_pressed(KEY_SHIFT)) if rijden.v < 0.5 else "De klok verzetten kan alleen bij stilstand")
@@ -513,7 +547,7 @@ func alarm() -> void:
 	rijden.stuur({"hs3d": "lv", "lv": -1.0})
 	log.clear()
 	zeg("ik", "NOODOPROEP")
-	_straks = func(): zeg("vl", "Noodoproep ontvangen, alle treinen in de buurt stoppen. %s, blijf staan. Is alles veilig, dan mag je weer verder." % TREIN)
+	_straks = func(): zeg("vl", "Noodoproep ontvangen, alle treinen in de buurt stoppen. %s, blijf staan. Is alles veilig, dan mag je weer verder." % meld)
 	_tel = 1.0
 
 

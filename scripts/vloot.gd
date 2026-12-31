@@ -49,13 +49,27 @@ func _process(dt: float) -> void:
 func _maak() -> void:
 	for sp in baas.vloot:
 		var mt: String = baas.vloot[sp][0]
-		var m: Dictionary = _maten[mt]
-		var g: Node3D = load("res://modellen/verkeer/%s.glb" % m.get("bestand", mt)).instantiate()
-		Verkeer._lichter(g)
-		add_child(g)
 		var bak := []
-		for i in m["bakken"].size():
-			bak.append([g.find_child("Bak_%d" % (i + 1), true, false), m["bakken"][i][0], m["bakken"][i][1]])
+		var g: Node3D
+		var m: Dictionary
+		if _maten.has(mt):
+			m = _maten[mt]
+			g = load("res://modellen/verkeer/%s.glb" % m.get("bestand", mt)).instantiate()
+			Verkeer._lichter(g)
+			add_child(g)
+			for i in m["bakken"].size():
+				bak.append([g.find_child("Bak_%d" % (i + 1), true, false), m["bakken"][i][0], m["bakken"][i][1], Transform3D.IDENTITY])
+		else:                                  # van deze soort is er geen licht model: het volle, zonder wat je van buiten niet ziet
+			m = JSON.parse_string(FileAccess.get_file_as_string("res://modellen/treinen/%s.json" % mt))
+			g = load("res://modellen/treinen/%s.glb" % mt).instantiate()
+			for n in ["Stoelen", "Rijtuig_*_Interieur", "Rijtuig_*_Cabine"]:
+				for q in g.find_children(n, "", true, false):
+					q.free()
+			Verkeer._lichter(g)
+			add_child(g)
+			for r in m["rijtuigen"]:
+				var n: Node3D = g.find_child("Rijtuig_%d" % int(r["nr"]), true, false)
+				bak.append([n, r["x"], r["lengte"], Transform3D(Basis.IDENTITY, Vector3(-r["x"], 0, 0)) * n.transform])
 		staan.append([sp, mt, baas.vloot[sp][1], bak, float(m["lengte"]), g])
 		if mt == "nimbus":                     # nummer op de neus
 			g.name = "Nimbus_%02d" % baas.vloot[sp][1]
@@ -70,14 +84,14 @@ func _zet(s: Array) -> void:
 		var p: Vector3 = baas.route.stroom.punt(a.x, a.y, 0.16).origin
 		var q: Vector3 = baas.route.stroom.punt(c.x, c.y, 0.16).origin
 		var r := (q - p).normalized()
-		b[0].transform = Transform3D(Basis(r, Vector3.UP, r.cross(Vector3.UP).normalized()), p)
+		b[0].transform = Transform3D(Basis(r, Vector3.UP, r.cross(Vector3.UP).normalized()), p) * b[3]
 
 
-## Bij welke geparkeerde Nimbus sta je (binnen 2,5 m naast de trein)? 0 = geen.
-func nimbus_bij(x: float, y: float) -> int:
+## Bij welke geparkeerde trein sta je (binnen 2,5 m naast de trein)? 0 = geen.
+func trein_bij(x: float, y: float) -> int:
 	for s in staan:
 		var m := langs(Gewest.TC_MIDDEN, Gewest.TC_Y[s[0] - 1])
-		if s[1] == "nimbus" and absf(y - m.y) < 4.0 and absf(x - m.x) < s[4] * 0.5 + 2.0:
+		if absf(y - m.y) < 4.0 and absf(x - m.x) < s[4] * 0.5 + 2.0:
 			return s[0]
 	return 0
 

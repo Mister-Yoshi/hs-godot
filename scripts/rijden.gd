@@ -252,9 +252,9 @@ func _naar_halte(i: int) -> void:
 	naar = "%s, spoor %d" % [haltes[i]["naam"], int(haltes[i]["sp"])]
 
 
-## Met twee stellen staat het midden van de trein nog steeds midden op het perron: de neus stopt dan 101 m verder.
+## Het midden van de trein staat midden op het perron: met twee stellen stopt de neus verder, met een korte trein eerder.
 func kopmaat() -> float:
-	return 101.0 if dubbel else 0.0
+	return (lang() - 202.0) * 0.5
 
 
 func lang() -> float:
@@ -266,6 +266,9 @@ func koppel_stel() -> bool:
 	if not rijweg or v >= 0.5 or fase in [Fase.DEUREN, Fase.RIJDEN] or absf(pos - kopmaat() - haltes[rijweg._hier()]["x"]) > 60.0:
 		zeg("Een tweede stel aan- of afkoppelen kan alleen bij stilstand aan een perron")
 		return false
+	if not trein.H.is_empty() and not JSON.parse_string(FileAccess.get_file_as_string("res://modellen/verkeer/maten.json")).has(trein.soort):
+		zeg("Voor deze trein is er geen tweede stel")
+		return false
 	pos -= kopmaat()
 	dubbel = not dubbel
 	pos += kopmaat()
@@ -276,7 +279,7 @@ func koppel_stel() -> bool:
 	zet_trein(pos)
 	if klaar and rijweg.vrij() and fase == Fase.INSTAPPEN:
 		start()
-	zeg("Twee Nimbus-stellen gekoppeld: 404 m, 1016 zitplaatsen. U = weer afkoppelen" if dubbel else "Tweede stel afgekoppeld")
+	zeg("Twee stellen %s gekoppeld: %d m. U = weer afkoppelen" % [trein.SOORTEN[trein.soort][0], roundi(lang())] if dubbel else "Tweede stel afgekoppeld")
 	return true
 
 
@@ -285,8 +288,8 @@ func _bericht() -> Dictionary:
 	if rijweg:
 		var g: Dictionary = rit["legs"][halte - 1]
 		if g.get("rang", false):          # rangeren: geen lijn uit HS Net, de DMI rijdt in stand SH
-			return {"hs3d": "start", "rang": {"len": stopbord - kopmaat() - vanaf, "van": haltes[0]["naam"], "naar": haltes[1]["naam"]}, "train": "nimbus", "lang": taal}
-		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"].map(func(z): return {"a": z["a"] - kopmaat(), "b": z["b"] + kopmaat(), "v": z["v"]}), "lang": taal}
+			return {"hs3d": "start", "rang": {"len": stopbord - kopmaat() - vanaf, "van": haltes[0]["naam"], "naar": haltes[1]["naam"]}, "train": trein.soort, "lang": taal}
+		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": trein.soort, "lim": g["lim"].map(func(z): return {"a": z["a"] - kopmaat(), "b": z["b"] + kopmaat(), "v": z["v"]}), "lang": taal}
 		if g["line"] == null:             # geen lijn stopt op allebei, of je rijdt ergens door: de DMI neemt de baanvakken zelf uit HS Net
 			b["vrij"] = 1
 			if g.has("pad"):
@@ -412,7 +415,7 @@ func _overgang() -> void:
 			t += "Stroomafnemer is neer, laat de trein rollen." if pp < 0.05 else "P = stroomafnemer neer"
 		else:
 			t = "Spanningsloos stuk, nog %d m. Stroomafnemer neer houden." % (roundi(d / 10.0) * 10)
-	elif pp < 0.05:
+	elif pp < 0.05 and trein.elektrisch():
 		t = "%d kV. P = stroomafnemer op" % kv
 	if ack:
 		t = ("Overgang naar %s: spatie = bevestigen. " % wissel_niveau["to"] if wissel_niveau else "Spatie = bevestigen. ") + t
@@ -600,7 +603,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			zeg({"open": "Alle deuren aan het perron open. O = sluiten, Enter = vertrek", "dicht": "Deuren sluiten", "nee": "Deuren niet vrijgegeven: alleen bij stilstand aan een perron"}[uit])
 		KEY_K:
 			var uit: String = trein.koppel(trein.bezet)
-			zeg({"open": "Boegdeuren open, koppeling gaat uit. C = vrije camera, K = weer in", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Koppelen kan alleen bij stilstand"}[uit])
+			zeg({"open": "Boegdeuren open, koppeling gaat uit. C = vrije camera, K = weer in", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Koppelen kan alleen bij stilstand", "vast": "Bij deze trein zit de koppeling altijd buiten"}[uit])
 		KEY_U:
 			koppel_stel()
 		KEY_V:

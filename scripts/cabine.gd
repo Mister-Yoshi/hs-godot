@@ -16,15 +16,25 @@ func _ready() -> void:
 	_zwart = StandardMaterial3D.new()
 	_zwart.albedo_color = Color("0b1224")
 	_zwart.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	opnieuw()
+
+
+## De cabines van de trein die er nu staat (trein.gd, wissel()).
+func opnieuw() -> void:
+	_cab.clear()
 	for nr in [1, 8]:
 		_cab[nr] = _maak(nr)
 	_dmi = _cab[1]["dmi"]
 	var a := _dmi.mesh.get_aabb().size
 	_maat = Vector2(a.x, a.y)
+	if _gsmr:
+		gsmr_beeld(_gsmr)
 
 
 func _maak(nr: int) -> Dictionary:
 	var t := get_parent()
+	if not t.H.is_empty():
+		return _maak_hs(t, nr)
 	var pad := "Rijtuig_%d_Cabine_" % nr
 	var dmi: MeshInstance3D = t.find_child(pad + "DMI_Beeld", true, false)
 	var a := dmi.mesh.get_aabb().size
@@ -62,11 +72,54 @@ func _maak(nr: int) -> Dictionary:
 	return {"dmi": dmi, "hendel": t.find_child(pad + "Hendel", true, false), "lamp": lamp, "tekst": tekst, "gsmr": t.find_child(pad + "GSMR_Beeld", true, false)}
 
 
+## De cabine van een andere trein: zelfde schermen, met de namen van de site. Oudere treinen hebben meters in plaats van een treinscherm.
+func _maak_hs(t, nr: int) -> Dictionary:
+	var pad := "Rijtuig_%d_" % t.wagen(nr)
+	var dmi: MeshInstance3D = t._model.find_child(pad + "Scherm_DMI", true, false)
+	var a := dmi.mesh.get_aabb().size
+	var lamp := StandardMaterial3D.new()
+	var s: MeshInstance3D = t._model.find_child(pad + "Scherm_Trein", true, false)
+	var tekst := Label3D.new()
+	tekst.font = load("res://fonts/Outfit-Bold.ttf")
+	tekst.font_size = 40
+	tekst.pixel_size = 0.00036
+	tekst.outline_size = 0
+	tekst.modulate = Color("eef3fc")
+	tekst.shaded = false
+	tekst.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tekst.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	tekst.position = Vector3(-a.x * 0.46, a.y * 0.45, 0.002)
+	tekst.visibility_range_end = 6.0
+	(s if s else dmi).add_child(tekst)
+	if s:
+		s.material_override = _zwart
+	else:
+		tekst.pixel_size = 0.0
+	var o: Array = t.H["rijtuigen"][0]["oog"]
+	for q in [[Vector3(o[0] + 0.8, 0, o[2] + 0.35), 0.5, 4.0], [Vector3(o[0] - 0.4, 0, o[2] - 0.2), 0.16, 1.4]]:
+		var l := OmniLight3D.new()
+		l.position = q[0]
+		l.light_color = Color(1.0, 0.95, 0.88)
+		l.light_energy = q[1]
+		l.light_specular = 0.15
+		l.omni_range = q[2]
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 25.0
+		t._model.find_child(pad + "Cabine", true, false).add_child(l)
+	var g = t._model.find_child(pad + "Scherm_Radio", true, false)
+	if not g:
+		g = t._model.find_child(pad + "Scherm_Deurcamera", true, false)
+	return {"dmi": dmi, "hendel": t._model.find_child(pad + "Tractie_rem", true, false), "lamp": lamp, "tekst": tekst, "gsmr": g}
+
+
 ## Het GSM-R-scherm (gsmr.gd) op de lessenaars laten zien.
+var _gsmr: Texture2D
 func gsmr_beeld(tex: Texture2D) -> void:
+	_gsmr = tex
 	var m := _beeldmat(tex)
 	for nr in _cab:
-		_cab[nr]["gsmr"].material_override = m
+		if _cab[nr]["gsmr"]:
+			_cab[nr]["gsmr"].material_override = m
 
 
 static func _beeldmat(tex: Texture2D) -> StandardMaterial3D:

@@ -20,7 +20,7 @@ func _initialize():
 	var e := InputEventKey.new(); e.keycode = KEY_T; e.pressed = true; r._unhandled_input(e); ik._process(0.2); ok(ik._arm[1]["wijs"].visible, "T: je hand gaat naar de GSM-R"); r._unhandled_input(e); ik._process(1.0); ik._process(0.1); ok(ik._arm[1]["greep"].visible, "en weer terug naar de hendel")
 	# ---- te voet
 	ok(l.uitstappen(), "opstaan"); ik._process(0.1); ok(ik._mat.get_shader_parameter("eigen") and ik._pak_nu == 1, "machinist, gezien door je eigen ogen")
-	e = InputEventKey.new(); e.keycode = KEY_C; e.pressed = true; var c0: Vector3 = l._cam.global_position; l._input(e); l._zet_camera(); ik._process(0.1); ok(l.van_buiten and l._cam.global_position.distance_to(c0) > 0.4 and not ik._mat.get_shader_parameter("eigen"), "C: je ziet jezelf van achteren"); l._input(e)
+	e = InputEventKey.new(); e.keycode = KEY_C; e.pressed = true; var c0: Vector3 = l._cam.global_position; l._input(e); l._zet_camera(); ik._process(0.1); ok(l.van_buiten and l._cam.global_position.distance_to(c0) > 0.4 and not ik._mat.get_shader_parameter("eigen"), "C: je ziet jezelf van achteren"); l._input(e); ok(l.kijken.vrij, "nog eens C: vrije camera"); l.kijken.vlieg(false); l.van_buiten = false
 	e.keycode = KEY_N; l._input(e); ik._process(0.1); ok(ik._pak_nu == 2, "N: conducteur, met pet")
 	# ---- in het Technicentre
 	l.instappen(); l.te_voet = false; r.te_voet = false; w.actief = false; w.delen = []; w.spoor_keus = 3; w.vraag("tc"); w._process(3.0); r.bericht('{"hs3d":"route","stops":[]}'); r.fase = r.Fase.RIJDEN

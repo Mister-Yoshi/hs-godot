@@ -199,10 +199,22 @@ func _process(dt: float) -> void:
 	# wissels: elk draaistel tikt over de punten
 	if rijden.pos > _pos and rijden.pos - _pos < 60.0 and rijden.v > 2.0:
 		for w in _wissels:
-			for d in DRAAISTELLEN:
+			for d in _stellen():
 				if _pos - d < w and rijden.pos - d >= w:
 					speel("wissel", -7.0 - d * 0.12, randf_range(0.92, 1.08))
 	_pos = rijden.pos
+
+
+## De draaistellen van jouw trein die je voorin hoort (meter achter de neus).
+func _stellen() -> Array:
+	if rijden.trein.H.is_empty():
+		return DRAAISTELLEN
+	var uit := []
+	for q in rijden.trein._steun:
+		for m in q:
+			if m < 100.0 and (uit.is_empty() or m - uit[-1] > 3.0):
+				uit.append(m)
+	return uit
 
 
 func _unhandled_input(e: InputEvent) -> void:

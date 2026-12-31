@@ -65,12 +65,19 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 - **De HSL op en af**: een station ligt altijd in HTC-gebied onder 3 kV, de HSL is altijd HCTS onder 25 kV. Vier kilometer van het station ligt de grens, met alles tegelijk: BD op het laatste lichtsein, het bord CAB (of HTC) met Eurobalises (**spatie** = bevestigen) en een spanningssluis (**P** = stroomafnemer neer, en erna weer op). De regel staat in de DMI (`hslZones`); de game leest hem daar uit.
 - **Radiowissel**: bij het GSM-R-bord, een kilometer voor die grens, schakel je over naar de andere verkeersleiding (**T**, **Enter**). Doe je dat niet, dan blijft het sein op het volgende station rood.
 - **J** = bij stilstand springen naar 4,5 km voor de volgende halte (HSL: 7,5 km). **R** = terug naar het laatste station. **ALARM** = noodoproep, met volle rem.
-- **U** = tweede stel aan- of afkoppelen, aan het perron. Met 404 m stop je bij het stopbord plus 101 m, zodat de trein midden op het perron staat. Het tweede stel is dicht: kopmaken doe je dan met **Enter** (je loopt over het perron). De perrons zijn 430 m lang.
+- **U** = tweede stel aan- of afkoppelen, aan het perron. Hoe lang je trein ook is, het midden hoort midden op het perron. Het tweede stel is dicht: kopmaken doe je dan met **Enter** (je loopt over het perron). De perrons zijn 430 m lang.
+- **Stoppen** doe je voor het uitrijsein: er staan geen stopborden meer. Rijd je een rood sein voorbij, dan is de rit voorbij. Je mag overal langs het perron stilstaan, als de hele trein er maar langs staat.
+- **M** (en **Shift + M**) = een andere trein, bij stilstand zonder rijweg: zie *Alle HS-treinen*.
+- **Lordran en Anor Londo** hebben, zoals Noorderkempen, twee doorgaande middensporen en twee perronsporen aan de buitenkant. Stopt je lijn er niet, dan rijd je er met 160 rechtdoor.
+- **Snelheden**: 160 op het gewone net en 450 op de HSL; langzamer alleen waar een wissel of HS Net dat vraagt.
+- **C** = vrije camera (te voet: eerst jezelf zien, dan vrij). **WASD** vliegen, **Q**/**E** omlaag en omhoog, **Shift** sneller, muiswiel = snelheid, **L** = meerijden met de trein of los, **C** = terug.
 - **Z** = naar het volgende dagdeel, **Shift + Z** = de echte tijd van je computer.
 - **Je spoor kiezen**: op de GSM-R staat naast je bestemming het aankomstspoor van HS Net; met ‹ › (of de pijltjes) kies je een ander.
 - **Herentals – Pullos** is een vrije rit: daar stopt geen lijn van HS Net op allebei. De DMI neemt het baanvak dan zelf uit HS Net (`vrij`).
 
 **Waar wat staat.** `tools/gewest.mjs` haalt het gewest uit de echte `hs-net.js` (`data/gewest-rutledge.json`): stations, baanvakken, sporen per lijn, alle routes, en aan welke kant van een station een baanvak ligt (uit de lijnen die er doorheen rijden). `scripts/gewest.gd` maakt van een route een rit; elk station heeft een vaste ligging, dus het staat er in beide rijrichtingen hetzelfde bij. `scripts/rijweg.gd` is de verkeersleiding, `scripts/gsmr.gd` tekent het scherm (ontwerp C met het gesprek van B). Voor de DMI is elk stuk van station tot station een eigen rit.
+
+**Alle HS-treinen.** Je kunt met alle 14 rijden: Nimbus, TGV Réseau, TGV Duplex, ICNG 5 en 8, ICMm, MR08, MR80, SLT, SNG, FLIRT 3, GTW 2/6 en 2/8 en WINK. Elke trein heeft zijn eigen cabine met de echte DMI, en je kunt er van voor naar achter doorheen lopen en op elke stoel zitten, in de Duplex ook boven. Oudere treinen hebben meters in plaats van een treinscherm. De cabine ga je in en uit met **E** bij de cabinedeur (HS-Kaart nodig, ook van buiten); bij de ICMm klim je vanaf het voorste balkon zo op de bok. Zonder HCTS mag je de HSL niet op (ICMm, MR80, SLT, SNG, FLIRT, GTW, WINK): dan zoekt de verkeersleiding een weg over het gewone net, of zegt dat het niet kan. De GTW en de WINK zijn diesels, zonder stroomafnemer. De modellen maakt `tools/treinen-rijklaar.mjs` uit de site (`modellen/treinen/`), met een vloerkaart waar je kunt lopen. **Verandert er een trein op de site, draai die tool dan opnieuw** (en `tools/treinen-export.mjs` voor de lichte modellen van het andere verkeer). Test: `tests/trein_test.gd`.
 
 **Andere treinen.** `scripts/verkeer.gd` laat alle HS-treinen van de dienstregeling rijden: `tools/gewest.mjs` haalt ze uit `HS.net.trips` (`data/verkeer-rutledge.json`), met lijn, tijd, spoor en materieel. Ze wachten op elkaar en op jou, en jij soms op hen. Treinen die dezelfde kant op gaan, verdwijnen in de verte. S 47 en S 62 hebben in HS Net geen treinsoort en rijden dus niet mee. De modellen en de seinen komen van de site: `node tools/treinen-export.mjs`. Naar een andere lijn rijden ze over hun eigen aftakking, en waar lijnen elkaar kruisen wacht de een op de ander. Is hun perron bezet, dan krijgen ze een spoorwijziging.
 
@@ -78,7 +85,7 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 
 **Wisselstraten.** Aan elke kant van een station ligt per helft één schuin moederspoor waar de perronsporen een voor een vanaf takken; samen vormen ze een kruiswissel (`maat()` en `_wisselstraat()` in `scripts/gewest.gd`). Lange dwarsliggers, puntstukken, strijkregels en wisselmotoren: `wissels()` in `scripts/bouwer.gd`. Dit wijkt af van de HS 3D-rit op de site, die nog de oude vloeiende bogen heeft.
 
-**Technicentre Rutledge.** Naast de baan achter de wisselstraat van Rutledge Centraal: zeven sporen van 430 m (1 en 2 opstellen, 3 wasstraat, 4 tot en met 7 werkplaats). In Rutledge Centraal kies je op de GSM-R *Technicentre* en met ‹ › (of de pijltjes) een vrij spoor; terug kies je een van de 16 perrons. Je rangeert met de echte DMI in stand SH, cabinesein 40. Er is geen stopbord: je rijdt op zicht tot het rode sein bij het stootjuk en stopt ergens daarvoor, vrij van de wissels; na drie seconden stilstand is de trein binnen. Te voet neem je er met **E** een andere Nimbus mee; de jouwe blijft staan. De sporen en ritten staan in `scripts/gewest.gd` (`rangeer()`), de gebouwen in `scripts/technicentre.gd`, de geparkeerde treinen in `scripts/vloot.gd`. HS Net kent het Technicentre niet: de plek en de sporen zijn van de game.
+**Technicentre Rutledge.** Naast de baan achter de wisselstraat van Rutledge Centraal: zeven sporen van 430 m (1 en 2 opstellen, 3 wasstraat, 4 tot en met 7 werkplaats). In Rutledge Centraal kies je op de GSM-R *Technicentre* en met ‹ › (of de pijltjes) een vrij spoor; terug kies je een van de 16 perrons. Je rangeert met de echte DMI in stand SH, cabinesein 40. Er is geen stopbord: je rijdt op zicht tot het rode sein bij het stootjuk en stopt ergens daarvoor, vrij van de wissels; na drie seconden stilstand is de trein binnen. Te voet neem je er met **E** een van de andere treinen mee; de jouwe blijft staan. De sporen en ritten staan in `scripts/gewest.gd` (`rangeer()`), de gebouwen in `scripts/technicentre.gd`, de geparkeerde treinen in `scripts/vloot.gd`. HS Net kent het Technicentre niet: de plek en de sporen zijn van de game.
 
 **HUD** (`scripts/hud.gd`): rechtsboven de dienstkaart met je haltes, linksonder de hendel, snelheid en cabinesein. De rijtijden komen uit HS Net, vertrek een minuut na de rijweg. **Tab** = aan of uit, **F1** = alle toetsen.
 
@@ -149,8 +156,9 @@ Op een zwakke pc: zet bij *Omgeving* SDFGI of de volumetrische mist uit.
 cd tools && npm install
 node hsroute.mjs --uit ../data/route-rutledge-centraal-rutledge-airport.json
 node nimbus-export.mjs --site ../../mister-yoshi.github.io
+node treinen-rijklaar.mjs --site ../../mister-yoshi.github.io      # de 13 andere treinen om zelf te rijden
+node treinen-export.mjs --site ../../mister-yoshi.github.io        # lichte modellen voor het verkeer
 ```
 
 ## Verder
 - Webexport van Godot met de DMI als iframe ernaast (`JavaScriptBridge` + `postMessage`), zodat de rit op de site kan. Nooit de DMI nabouwen (zie CLAUDE.md).
-- Andere treinen uit het Technicentre rijden (de DMI kent ook ICNG, TGV Réseau, TGV Duplex en ICMm).

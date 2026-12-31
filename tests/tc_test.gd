@@ -63,7 +63,7 @@ func _initialize():
 	ok(absf(r.spoor_y(r.pos) + 31.0) < 0.01 and absf(r.spoor_y(r.pos - 202.0) + 31.0) < 0.01, "de trein staat recht op spoor 3")
 	# ---- op de vloer lopen en de Nimbus van spoor 4 nemen
 	var W = ro.stroom.wereld; ok(absf(W.hoogte(1650.0, -49.5, 0.3) - 0.10) < 0.01 and W.vast(1650.0, YR_(), 0.1), "werkvloer en muren in de werkplaats"); ok(W.vast(1650.0, -39.0, 0.1), "een geparkeerde trein houdt je tegen")
-	ok(w.parkeer.nimbus_bij(1650.0, -42.0) == 4 and w.parkeer.nimbus_bij(1650.0, -49.5) == 0, "bij spoor 4 staat een Nimbus")
+	ok(w.parkeer.trein_bij(1650.0, -42.0) == 4 and w.parkeer.trein_bij(1650.0, -49.5) == 5, "bij spoor 4 staat een Nimbus, bij spoor 5 de ICNG")
 	var oud = w.stel; ok(w.neem_stel(4) and w.stel == 3 and w.vloot[3] == ["nimbus", oud] and not w.vloot.has(4) and w.sp == 4, "gewisseld: je rijdt nu Nimbus %02d, de oude staat op spoor 3" % w.stel); ok(absf(t.global_position.distance_to(ro.punt(r.pos, -39.0, 0.16).origin)) < 0.01, "jouw trein staat op spoor 4"); st.call(1702.0, 0.0, 0); ok(absf(r.pos - 1746.0) < 0.01 and r.melding.text.contains("Nimbus 03 op spoor 4") and not r.melding.text.contains("stopbord"), "de andere trein staat netjes op zijn plek: " + r.melding.text)
 	var gl = n.get_node("Geluid"); l.te_voet = true; l.plek = Vector3(1650.0, -42.0, 0.1); ok(gl._plek()["tc"] == 1.0, "in de werkplaats hoor je de werkplaats"); l.plek = Vector3(-330.0, -2.0, 0.65); var pk = gl._plek(); l.plek = Vector3(-355.0, -2.0, 0.65); var ph = gl._plek(); l.te_voet = false
 	ok(pk["tc"] == 0.0 and pk["station"] == 1.0 and ph["hal"] > 0.9 and gl._wissels.size() >= 2, "op het station en in de hal %s %s, wissels op jouw spoor: %d" % [pk, ph, gl._wissels.size()])

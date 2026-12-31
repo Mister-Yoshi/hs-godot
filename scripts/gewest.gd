@@ -167,10 +167,18 @@ func afstand(pad: Array) -> float:
 
 
 ## De route van HS Net, geknipt waar je moet kopmaken: elk deel rijd je vanuit één cabine.
+## hsl = false: je trein mag de HSL niet op (geen HCTS), dan de kortste weg over het gewone net, als die er is.
+var hsl := true
+var meld := "HST 151"
 func delen(van: String, naar: String) -> Array:
 	if van == "tc" or naar == "tc":
 		return [[van, naar]] if tc_station() in [van, naar] else []
 	var pad: Array = D["routes"].get(van + ">" + naar, [])
+	if not hsl:
+		for i in range(1, pad.size()):
+			if vak(pad[i - 1], pad[i])["hsl"]:
+				pad = _gewoon(van, naar)
+				break
 	if pad.size() < 2:
 		return []
 	var uit := []
@@ -182,6 +190,30 @@ func delen(van: String, naar: String) -> Array:
 			nu = [pad[i]]
 	uit.append(nu)
 	return uit
+
+
+func _gewoon(van: String, naar: String) -> Array:
+	var ver := {van: 0.0}
+	var uit := {}
+	var open_ := [van]
+	while open_:
+		open_.sort_custom(func(a, b): return ver[a] < ver[b])
+		var a: String = open_.pop_front()
+		if a == naar:
+			var p := [naar]
+			while p[0] != van:
+				p.push_front(uit[p[0]])
+			return p
+		for v in D["vakken"]:
+			if v["hsl"] or not a in [v["a"], v["b"]]:
+				continue
+			var b: String = v["b"] if v["a"] == a else v["a"]
+			if ver[a] + v["len"] < ver.get(b, INF):
+				ver[b] = ver[a] + v["len"]
+				uit[b] = a
+				if not b in open_:
+					open_.append(b)
+	return []
 
 
 ## Welke kant (vaste ligging: +1 = voor) ga je op als je hier naar `naar` vertrekt?
@@ -624,6 +656,6 @@ func rit(pad: Array, sp0: int, sp1 := 0, wereld := "") -> Dictionary:
 			d["eind"] = true
 		uit["portalen"].append(d)
 	uit["spoor"].sort_custom(func(p, q): return p[0] < q[0])
-	uit["lijn"] = {"label": "HST 151"}
+	uit["lijn"] = {"label": meld}
 	uit["dmi"] = {"lang": "nl"}
 	return uit

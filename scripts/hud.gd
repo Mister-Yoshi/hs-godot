@@ -10,7 +10,7 @@ const BLAUW := Color("4d7cff")
 const GROEN := Color("1fd38a")
 const GEEL := Color("ffc917")
 const VLAK := Color(0.024, 0.043, 0.094, 0.84)
-const TOETSEN := [["Rijden", [["W S", "hendel"], ["X", "hendel op nul"], ["B", "volle rem"], ["Spatie", "bevestigen"], ["Enter", "vertrek"], ["P", "stroomafnemer"], ["O", "deuren"], ["K", "koppeling"], ["U", "tweede stel"], ["H", "hoorn"], ["T", "GSM-R"], ["J", "springen"], ["R", "opnieuw"]]],
+const TOETSEN := [["Rijden", [["W S", "hendel"], ["X", "hendel op nul"], ["B", "volle rem"], ["Spatie", "bevestigen"], ["Enter", "vertrek"], ["P", "stroomafnemer"], ["O", "deuren"], ["K", "koppeling"], ["U", "tweede stel"], ["M", "andere trein"], ["H", "hoorn"], ["T", "GSM-R"], ["J", "springen"], ["R", "opnieuw"]]],
 	["Te voet", [["E", "opstaan, gebruiken"], ["WASD", "lopen"], ["Shift", "rennen"], ["F", "alle deuren"], ["K", "HS-Kaart"], ["C", "jezelf, vrije camera"], ["N", "ander uniform"], ["Esc", "muis los"]]],
 	["Altijd", [["C", "vrije camera"], ["V", "DMI groot"], ["Z", "volgend dagdeel"], ["Shift Z", "echte tijd"], ["G", "geluid"], ["Tab", "HUD aan of uit"], ["F1", "deze lijst"]]]]
 
