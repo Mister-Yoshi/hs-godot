@@ -13,8 +13,9 @@ const PAGE = `<!doctype html><meta charset="utf-8"><style>@font-face{font-family
 try {
   await Promise.all([document.fonts.load("500 40px Outfit"), document.fonts.load("700 40px Outfit")]);
   const { maak } = await import("./hs-3dexport.js"), { buildNimbus, DIM, COMP } = await import("./hs-nimbus3d.js${V}"), { EYE, PD } = await import("./hs-nimbus-vorm.js${V}");
+  const { BISTRO } = await import("./hs-nimbus-binnen.js${V}");
   const m = buildNimbus(), u = m.userData, r = await maak({ wat: "stel", binnen: true, anim: true });
-  window.__maten = { bron: "hs-nimbus3d.js en hs-3dexport.js (mister-yoshi.github.io)", lengte: u.length, gap: DIM.GAP, oog: [EYE.x, EYE.y, EYE.z], personeelsdeur: PD, info: r.info,
+  window.__maten = { bron: "hs-nimbus3d.js en hs-3dexport.js (mister-yoshi.github.io)", lengte: u.length, gap: DIM.GAP, oog: [EYE.x, EYE.y, EYE.z], personeelsdeur: PD, bistro: BISTRO, info: r.info,
     rijtuigen: u.cars.map((c, i) => ({ nr: i + 1, x: c.userData.x0, lengte: c.userData.L, gedraaid: c.rotation.z !== 0, klasse: COMP[i].k, bistro: !!COMP[i].b, stilte: !!COMP[i].s, stoelen: COMP[i].n })) };
   const b = new Uint8Array(r.data); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); window.__glb = btoa(s);
 } catch (e) { window.__err = String(e && e.stack || e); }

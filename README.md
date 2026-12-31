@@ -63,6 +63,8 @@ Staat de trein stil, dan sta je met **E** op van de bok. Muis = kijken, **WASD**
 
 **De trein in**: staat de trein aan een perron, dan zijn de deuren aan die kant vrijgegeven (groene ring om de knop). Net als in het echt open je een deur zelf: **E** bij de deur, buiten of binnen, en nog eens **E** om hem te sluiten. Na 15 seconden gaat hij vanzelf dicht, behalve als er iemand in staat. Met je HS-Kaart op zak sluit of open je met **F** alle deuren tegelijk; op de bok doet **O** dat. Met Enter gaan ze dicht en vertrek je. Er schuiven treden uit, want de vloer ligt 76 cm boven het perron. Je loopt door alle acht rijtuigen, de tussendeuren gaan vanzelf open, en bij een stoel ga je met **E** zitten. `scripts/trein.gd` regelt dit; alles beweegt met de animaties uit het model.
 
+**Bistro** (rijtuig 3): op de krukken aan de raambar en op de zitbank ga je met **E** zitten, en je kunt achter de toog staan. De plekken komen uit `BISTRO` van de site (in `modellen/nimbus.json`). De trein is tweetalig: vaste opschriften NL en FR, elk scherm één taal, om en om.
+
 **Koppeling**: bij stilstand gaan met **K** op de bok de boegdeuren open en komt de Scharfenbergkoppeling naar buiten; nog eens **K** en hij gaat weer in. Te voet kan het met **E** bij de neus (HS-Kaart nodig), ook achteraan, of in de achterste cabine. Met de koppeling uit kun je niet vertrekken.
 
 **Poortjes en HS-Kaart** (Rutledge Centraal, `scripts/poortjes.gd`): twaalf poortjes tussen de hal en de perrons. **E** bij een poortje = kaart voorhouden. Je begint als personeel met de HS-Kaart; met **K** stop je hem weg en loop je als reiziger, dan haal je met **E** een kaartje bij een automaat. Rood kruis = geen geldig kaartje, of een poortje voor de andere kant op.

@@ -131,7 +131,7 @@ func _initialize():
 			l._yaw = atan2(-dd_.x, dd_.y); l._snel = l._snel.limit_length(v_.length() * 8.0); l.loop(1.0 / 30.0, Vector2(minf(1.0, v_.length() * 2.0), 0), false, false)
 			tn.speler = l.in_trein(); tn.stap(1.0 / 30.0)
 		return Vector2(l.in_trein().x - m, l.in_trein().y - d).length() < 0.12
-	ok(tn.deuren.size() == 28 and tn.pers.size() == 4 and tn.zitplekken.size() == 508, "Nimbus van de site: 28 deuren, 4 personeelsdeuren, 508 stoelen")
+	ok(tn.deuren.size() == 28 and tn.pers.size() == 4 and tn.zitplekken.size() == 508 + 17, "Nimbus van de site: 28 deuren, 4 personeelsdeuren, 508 stoelen en 17 plekken in de bistro")
 	ok(tn.deuren.all(func(d): return d["bladen"].size() == 2) and tn.pers.all(func(d): return d["bladen"].size() == 1), "elke deur heeft zijn bladen en animatie")
 	ok(tn.tussen.filter(func(d): return d["draait"]).size() == 2 and tn.tussen.size() > 28, "%d tussendeuren losgemaakt, 2 cabinedeuren" % (tn.tussen.size() - 2))
 	ok(tn.tussen.all(func(d): return d["n"].get_child_count() == (3 if d["draait"] else 2)), "elke tussendeur heeft glas en greep")
@@ -170,7 +170,7 @@ func _initialize():
 	for c_ in tn.maten["rijtuigen"].slice(1, 7):
 		var g_: float = 0.3 if c_["klasse"] == 1 else 0.0
 		var pad_ := [[c_["x"] - 0.45, 0.0], [c_["x"] + 1.4, 0.0], [c_["x"] + 1.8, g_], [c_["x"] + 2.9, g_], [c_["x"] + 10.2, g_]]
-		if c_["bistro"]: pad_ += [[c_["x"] + 10.9, 0.3], [c_["x"] + 11.1, -0.3], [c_["x"] + 13.0, -0.3], [c_["x"] + 13.2, 0.45], [c_["x"] + 15.0, 0.45], [c_["x"] + 15.4, 0.29], [c_["x"] + 17.2, 0.29], [c_["x"] + 17.6, 0.0], [c_["x"] + 20.9, 0.0], [c_["x"] + 21.1, 0.3]]
+		if c_["bistro"]: pad_ += [[c_["x"] + 10.75, 0.25], [c_["x"] + 10.78, -0.2], [c_["x"] + 20.45, -0.2], [c_["x"] + 20.8, 0.3]]
 		pad_ += [[c_["x"] + 21.0, g_], [c_["x"] + 22.0, g_], [c_["x"] + 22.4, 0.0], [c_["x"] + 23.8, 0.0]]
 		for q_ in pad_:
 			if goed_ and not gt.call(q_[0], q_[1], 14.0): goed_ = false; waar_ = "%s naar %s" % [l.in_trein(), q_]
@@ -178,6 +178,12 @@ func _initialize():
 	gt.call(160.0, 0.0, 14.0); ok(l.gebruik() == "zitten" and l.gebruik() == "opstaan" and not tn.vast(l.in_trein()), "gaan zitten en weer opstaan (%s)" % l.in_trein())
 	l.plek = tn.wereldplek(-1.5, -2.6, 0.0); l.plek.z = 0.65; ok(l.gebruik() == "koppeling open", "bij de neus op het perron: koppeling met je HS-Kaart"); l.gebruik(); trs.call(4.2)
 	l.plek = tn.wereldplek(tn.maten["lengte"] - 7.0, 0.0, 0.0); l.plek.z = 1.51; ok(l.gebruik() == "koppeling open", "in de achterste cabine: koppeling achter"); l.gebruik(); trs.call(4.2)
+	# bistro (rijtuig 3): op een kruk aan het raam, en achter de toog
+	l.plek = tn.wereldplek(52.1 + 13.0, -0.4, 0.0); l.plek.z = 1.41
+	ok(l.gebruik() == "zitten" and l._zit.size() == 5 and l._yaw == 0.0, "bistro: op een kruk aan de raambar, blik naar buiten"); ok(l.gebruik() == "opstaan" and not tn.vast(l.in_trein()), "en weer opstaan (%s)" % l.in_trein())
+	l.plek = tn.wereldplek(52.1 + 20.8, 0.3, 0.0); l.plek.z = 1.41
+	ok(gt.call(52.1 + 20.7, 0.76, 4.0) and gt.call(52.1 + 17.0, 0.76, 8.0), "om de toog heen, op de plek van het personeel")
+	gt.call(52.1 + 17.0, 0.0, 3.0); ok(l.in_trein().y > 0.5, "door de toog lopen kan niet")
 	# in het veld: naast het spoor en weer naar binnen klimmen
 	l.plek = tn.wereldplek(9.35, 2.3, 0.0); l.plek.z = -0.16
 	ok(l.gebruik() == "klimmen" and absf(l.plek.z - 1.41) < 0.02, "vanaf de grond met de HS-Kaart naar binnen klimmen")

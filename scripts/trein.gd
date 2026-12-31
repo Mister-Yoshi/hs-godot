@@ -21,7 +21,7 @@ var _aan: StandardMaterial3D     # ring van een deurknop: vrijgegeven of niet
 var _uit: StandardMaterial3D
 var pers: Array = []             # personeelsdeuren
 var tussen: Array = []           # glazen tussendeuren en cabinedeuren
-var zitplekken: Array = []       # [m, d, richting (+1 = naar de neus)]
+var zitplekken: Array = []       # [m, d, richting (+1 = naar de neus)], in de bistro ook [ooghoogte boven de vloer, kijkrichting]
 var speler := Vector3(1e6, 0, 0) # m, d, h van de speler te voet
 var _vakken := {}                # per rijtuig: Rect2 waar je mag lopen (al R kleiner)
 var _blokken := {}
@@ -141,12 +141,21 @@ func _loopvakken(r: Dictionary) -> void:
 		if r["bistro"]:
 			vak.call(a, 10.4, ais - gang, ais + gang)
 			vak.call(10.1, 10.7, ais - 0.2, ais + 0.2)
-			vak.call(10.62, b - 0.22, -1.12, 1.12)
-			bl.append(Rect2(b - 5.4 - 0.15, 0.38, 4.7, 1.0))        # toog
-			for i in 3:
-				for e in [-1.0, 0.35 - (0.55 if i else 0.0)]:
-					var c := 10.4 + 1.2 + i * (b - 5.4 - 10.4 - 0.4) / 2.2
-					bl.append(Rect2(c - 0.4, e - 0.4, 0.8, 0.8))    # statafel
+			# bistro B: raambar met krukken links, zitbank met tafels rechts, toog met ruimte voor personeel (maten uit de site)
+			var bi: Dictionary = maten["bistro"]
+			var t0: float = b + bi["toog"][0]
+			var t1: float = b + bi["toog"][1]
+			vak.call(10.62, 10.86, -1.12, 1.12)
+			vak.call(10.7, t1 + 0.6, bi["kruk"][0][1] + 0.29, bi["front"][0] - 0.14)
+			vak.call(10.7, t0 - 0.1, bi["kruk"][0][1] + 0.29, 0.19)
+			vak.call(t1 + 0.34, b - 0.22, -1.12, 1.12)
+			vak.call(t0 + 0.1, t1 + 0.6, 0.68, 0.84)
+			for q in bi["kruk"]:
+				var v2 := trein_maat(r, 10.4 + q[0], q[1])
+				zitplekken.append([v2.x, v2.y, 1.0, 1.56, 0.0])     # ooghoogte, en de blik naar het raam
+			for q in bi["bank"]:
+				var v2 := trein_maat(r, 10.4 + q[0], q[1])
+				zitplekken.append([v2.x, v2.y, 1.0, 1.24, 0.0])
 		else:
 			vak.call(a, b, ais - gang, ais + gang)
 	_vakken[r["nr"]] = v

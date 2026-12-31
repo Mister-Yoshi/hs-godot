@@ -253,7 +253,7 @@ func gebruik() -> String:
 		var s: Array = t.stoel(lok)
 		if not s.is_empty():
 			_zit = s
-			_yaw = -PI / 2 if s[2] > 0.0 else PI / 2
+			_yaw = s[4] if s.size() > 4 else (-PI / 2 if s[2] > 0.0 else PI / 2)
 			_pitch = 0.0
 			return "zitten"
 		return ""
@@ -344,7 +344,7 @@ func _process(dt: float) -> void:
 		wil.y = float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
 	if not _zit.is_empty():
 		wil = Vector2.ZERO
-		var c: Vector3 = rijden.trein.wereldplek(_zit[0] + _zit[2] * 0.02, _zit[1], rijden.trein.VLOER + 1.2)
+		var c: Vector3 = rijden.trein.wereldplek(_zit[0] + _zit[2] * 0.02, _zit[1], rijden.trein.VLOER + (_zit[3] if _zit.size() > 3 else 1.2))
 		plek = Vector3(c.x, c.y, c.z - OOG)
 	else:
 		loop(minf(dt, 0.05), wil, Input.is_key_pressed(KEY_SHIFT), Input.is_key_pressed(KEY_SPACE))
