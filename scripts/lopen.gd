@@ -131,8 +131,10 @@ func instappen() -> bool:
 
 
 func _zet_camera() -> void:
-	_cam.global_position = Vector3(plek.x, plek.z + OOG, -plek.y)
-	_cam.global_basis = Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
+	var q := in_trein()          # in de trein: vast aan het rijtuig, ook in een bocht
+	var t: Transform3D = rijden.trein.beeld(q.x, q.y, q.z + OOG) if rijden.trein.binnen(q) else route.punt(plek.x, plek.y, plek.z + OOG)
+	_cam.global_position = t.origin
+	_cam.global_basis = t.basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 
 
 ## Staat hier de trein in de weg? Binnen en door open deuren kan je wel lopen (trein.gd).
@@ -161,7 +163,7 @@ func loop(dt: float, wil: Vector2, rennen: bool, spring: bool) -> void:
 	for as_ in 2:     # per richting apart: dan glijd je langs een muur
 		var n := plek
 		n[as_] += _snel[as_] * dt
-		if w.vast(n.x, n.y, n.z) or _trein(n.x, n.y, n.z) or w.mensen.any(func(q): return q.raak(Vector2(plek.x, plek.y), Vector2(n.x, n.y), plek.z)):
+		if w.vast(n.x, n.y, n.z) or _trein(n.x, n.y, n.z) or w.mensen.any(func(q): return q.raak(Vector2(plek.x - q.dx, plek.y), Vector2(n.x - q.dx, n.y), plek.z)):
 			# zit je al ergens in, dan mag je er wel uit
 			if not (w.vast(plek.x, plek.y, plek.z) or _trein(plek.x, plek.y, plek.z)):
 				_snel[as_] = 0.0
@@ -199,13 +201,13 @@ func _voetstap(extra: float) -> void:
 ## De poortjes in de buurt, of null.
 func poortje():
 	for q in route.wereld.poortjes:
-		if q.dichtbij(plek):
+		if q.dichtbij(plek - Vector3(q.dx, 0, 0)):
 			return q
 	return null
 
 
 func bij_automaat() -> bool:
-	return route.wereld.automaten.any(func(a): return Vector2(a.x - plek.x, a.y - plek.y).length() < 1.6 and absf(a.z - plek.z) < 1.0)
+	return route.wereld.automaat(plek)
 
 
 func zeg(t: String, sec := 3.0) -> void:
@@ -259,7 +261,7 @@ func gebruik() -> String:
 		return ""
 	var q = poortje()
 	if q:
-		var uit: String = q.scan(plek, hs_kaart or kaartje)
+		var uit: String = q.scan(plek - Vector3(q.dx, 0, 0), hs_kaart or kaartje)
 		_scan_t = 0.5 if hs_kaart or kaartje else 0.0
 		if uit == "kaart":
 			zeg("Geen geldig kaartje. Haal er een bij de automaat in de hal, of pak je HS-Kaart (K)")
@@ -334,7 +336,7 @@ func _process(dt: float) -> void:
 	route.wereld.speler = Vector2(plek.x, plek.y) if te_voet else Vector2(1e6, 0)
 	rijden.trein.speler = in_trein() if te_voet else Vector3(1e6, 0, 0)
 	for q in route.wereld.poortjes:
-		q.stap(dt, plek if te_voet else Vector3(1e6, 0, 0))
+		q.stap(dt, plek - Vector3(q.dx, 0, 0) if te_voet else Vector3(1e6, 0, 0))
 	if not te_voet:
 		_tip.text = "E = opstaan" if kan_uit() and get_viewport().get_camera_3d() == bok else ""
 		return

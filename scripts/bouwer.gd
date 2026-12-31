@@ -1,0 +1,341 @@
+@tool
+extends RefCounted
+## HS Godot: tekent spoor, perrons, bovenleiding, seinen en borden van een stuk route (scripts/route.gd en scripts/stroom.gd).
+## Hier wordt niets van HS Net nagerekend: alleen getekend wat in het routebestand staat.
+##
+## Assen van het bestand (meter): x langs de route, y naar links, z omhoog.
+## In Godot: X = x, Y = z, Z = −y  (zie p()). Heeft de baan bochten, dan buigt `bocht` (scripts/baan.gd) alles mee.
+
+const Landschap := preload("res://scripts/landschap.gd")
+const Bovenleiding := preload("res://scripts/bovenleiding.gd")
+
+var R: Dictionary = {}
+var doel: Node3D             # hier komt alles onder
+var wereld                   # vloeren en obstakels
+var bocht = null             # null = rechte baan
+static var _m := {}
+static var _mesh := {}       # vormen die elk stuk gebruikt, één keer gemaakt
+
+
+static func p(x: float, y: float, z := 0.0) -> Vector3:
+	return Vector3(x, z, -y)
+
+
+func mat(naam: String, kleur: Color, ruw := 0.85, metaal := 0.0, gloed := 0.0) -> StandardMaterial3D:
+	if _m.has(naam):
+		return _m[naam]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = kleur
+	m.roughness = ruw
+	m.metallic = metaal
+	if gloed > 0.0:
+		m.emission_enabled = true
+		m.emission = kleur
+		m.emission_energy_multiplier = gloed
+	_m[naam] = m
+	return m
+
+
+## Een lijn van punten opknippen in stukken van ongeveer `stap` meter: [midden x, y, richting, lengte].
+static func stukken(pts: Array, stap: float) -> Array:
+	var uit := []
+	for i in range(1, pts.size()):
+		var a: Array = pts[i - 1]
+		var b: Array = pts[i]
+		var d := Vector2(b[0] - a[0], b[1] - a[1])
+		var n := maxi(1, ceili(d.length() / stap))
+		for k in n:
+			var s := Vector2(a[0], a[1]) + d * (float(k) / n)
+			var e := Vector2(a[0], a[1]) + d * (float(k + 1) / n)
+			var m := (s + e) * 0.5
+			uit.append([m.x, m.y, atan2(e.y - s.y, e.x - s.x), (e - s).length()])
+	return uit
+
+
+## Transform voor een blok van 1×1×1: midden (x, y, z), richting h (rad, linksom), maten lang × hoog × breed.
+static func blok_t(x: float, y: float, z: float, h: float, lang: float, hoog: float, breed: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, h) * Basis.from_scale(Vector3(lang, hoog, breed)), p(x, y, z))
+
+
+func veel(naam: String, mesh: Mesh, ts: Array, m: Material, schaduw := true, tot := 0.0) -> void:
+	if ts.is_empty():
+		return
+	if ts.size() > 2000:  # lange dingen in vakken van 300 m: wat achter je of ver weg ligt, tekent Godot dan niet
+		var per := {}
+		for t: Transform3D in ts:
+			var k := floori(t.origin.x / 300.0)
+			if not per.has(k):
+				per[k] = []
+			per[k].append(t)
+		for k in per:
+			vak(naam, mesh, per[k], m, schaduw, tot)
+		return
+	vak(naam, mesh, ts, m, schaduw, tot)
+
+
+func vak(naam: String, mesh: Mesh, ts: Array, m: Material, schaduw: bool, tot: float) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = ts.size()
+	for i in ts.size():
+		mm.set_instance_transform(i, bocht.t(ts[i]) if bocht else ts[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = naam
+	mi.multimesh = mm
+	mi.material_override = m
+	mi.visibility_range_end = tot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if schaduw else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	doel.add_child(mi)
+
+
+func los(naam: String, mesh: Mesh, t: Transform3D, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = naam
+	mi.mesh = mesh
+	mi.transform = bocht.t(t) if bocht else t
+	mi.material_override = m
+	doel.add_child(mi)
+	return mi
+
+
+func tekst(t: String, pos: Vector3, grootte := 1.0, kleur := Color.WHITE) -> Label3D:
+	var l := Label3D.new()
+	l.text = t
+	l.position = pos              # tekst() op een gebogen baan: zie borden(), dat draait en buigt daarna
+	l.pixel_size = 0.01 * grootte
+	l.font_size = 64
+	l.outline_size = 0
+	l.modulate = kleur
+	l.double_sided = false  # eenzijdig: anders zie je de tekst ook gespiegeld door het bord heen
+	doel.add_child(l)
+	return l
+
+
+func is_hsl(x: float) -> bool:
+	for g in R["spoorstukken"]:
+		if x >= g["a"] and x < g["b"]:
+			return g["hsl"]
+	var rand: Dictionary = R["spoorstukken"][0 if x < 0.0 else -1]
+	return rand["hsl"]
+
+
+## HSL-dwarsligger: twee betonblokken met een stalen staaf ertussen, en de railbevestiging.
+static func tweeblok() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in [-1.0, 1.0]:
+		Landschap.blok(st, Vector3(0, 0, 0.78 * s), Vector3(0.29, 0.17, 0.84))
+	var m := st.commit()
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Landschap.blok(st, Vector3(0, 0.0, 0), Vector3(0.05, 0.05, 0.8))
+	for s in [-1.0, 1.0]:
+		for t in [-1.0, 1.0]:
+			Landschap.blok(st, Vector3(0, 0.1, 0.7175 * s + 0.1 * t), Vector3(0.12, 0.05, 0.09))
+	st.commit(m)
+	m.surface_set_material(0, _vast(Color(0.66, 0.64, 0.60), 0.95, 0.0))
+	m.surface_set_material(1, _vast(Color(0.20, 0.13, 0.10), 0.8, 0.3))
+	return m
+
+
+static func _vast(k: Color, ruw: float, metaal: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = k
+	m.roughness = ruw
+	m.metallic = metaal
+	return m
+
+
+## Vlak bordje dwars op het spoor, naar de trein toe (kijkend in de rijrichting): midden, maten, draai in het vlak (rad).
+func plaat(naam: String, x: float, y: float, z: float, b: float, h: float, m: Material, draai := 0.0, dik := 0.02) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(dik, h, b)
+	los(naam, mesh, Transform3D(Basis(Vector3.RIGHT, draai), p(x, y, z)), m)
+
+
+## CAB of HTC: zwart vierkant met witte binnenrand; het systeem dat ophoudt is wit doorgestreept (ontwerp B, zoals op de site).
+func systeembord(x: float, y: float, z: float, t: String, streep: bool) -> void:
+	var zw := mat("bordzwart", Color(0.015, 0.015, 0.015), 0.6)
+	var w := mat("bordwit", Color(0.95, 0.95, 0.95), 0.5, 0.0, 0.35)
+	plaat("Bord %s" % t, x, y, z, 1.2, 1.2, zw)
+	for s in [-1.0, 1.0]:
+		plaat("rand", x - 0.012, y, z + 0.52 * s, 1.09, 0.05, w)
+		plaat("rand", x - 0.012, y + 0.52 * s, z, 0.05, 1.09, w)
+	var l := tekst(t, p(x - 0.026, y, z), 0.62)
+	l.rotation.y = -PI / 2
+	if bocht:
+		l.transform = bocht.t(l.transform)
+	if streep:  # van linksonder naar rechtsboven
+		plaat("streep zwart", x - 0.032, y, z, 1.10, 0.19, zw, PI / 4)
+		plaat("streep", x - 0.044, y, z, 1.14, 0.12, w, PI / 4)
+
+
+## Bovenleidingsbord: blauwe ruit met witte rand. Aankondiging = twee liggende strepen, neer = één liggende, op = één staande.
+func spanningsbord(x: float, y: float, teken: String, t: String) -> void:
+	var blauw := mat("bordblauw", Color(0.02, 0.10, 0.42), 0.5, 0.0, 0.25)
+	var w := mat("bordwit", Color(0.95, 0.95, 0.95), 0.5, 0.0, 0.35)
+	var mast_ := mat("mast", Color(0.44, 0.47, 0.51), 0.5, 0.6)
+	los("Spanningsbord paal", BoxMesh.new(), blok_t(x + 0.1, y, 2.0, 0.0, 0.12, 4.0, 0.12), mast_)
+	plaat("Spanningsbord %s" % teken, x, y, 3.7, 1.0, 1.0, w, PI / 4)
+	plaat("ruit", x - 0.012, y, 3.7, 0.9, 0.9, blauw, PI / 4)
+	if teken == "op":
+		plaat("teken", x - 0.026, y, 3.7, 0.14, 0.66, w)
+	elif teken == "neer":
+		plaat("teken", x - 0.026, y, 3.7, 0.66, 0.14, w)
+	else:
+		plaat("teken", x - 0.026, y + 0.17, 3.82, 0.36, 0.13, w)
+		plaat("teken", x - 0.026, y - 0.17, 3.58, 0.36, 0.13, w)
+	if t != "":
+		plaat("onderbord", x, y, 2.62, 1.0, 0.42, w)
+		var l := tekst(t, p(x - 0.02, y, 2.62), 0.48, Color.BLACK)
+		l.rotation.y = -PI / 2
+		if bocht:
+			l.transform = bocht.t(l.transform)
+
+
+## Ballastbed van 1 m lang en 1 hoog, met schuine kanten (halve breedte boven en onder).
+static func ballastbed(boven := 1.75, onder := 2.7) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var q := [Vector3(0, -0.5, -onder), Vector3(0, 0.5, -boven), Vector3(0, 0.5, boven), Vector3(0, -0.5, onder)]
+	for i in 3:
+		var n := Vector3(0, 1, [-0.32, 0.0, 0.32][i]).normalized()
+		var a: Vector3 = q[i] - Vector3(0.5, 0, 0)
+		var b: Vector3 = q[i + 1] - Vector3(0.5, 0, 0)
+		for v in [a, a + Vector3.RIGHT, b, b, a + Vector3.RIGHT, b + Vector3.RIGHT]:
+			st.set_normal(n)
+			st.add_vertex(v)
+	return st.commit()
+
+
+
+## Eén keer gemaakte vormen en shadermaterialen: elk stuk baan gebruikt dezelfde.
+static func _vorm(naam: String, maak: Callable) -> Mesh:
+	if not _mesh.has(naam):
+		_mesh[naam] = maak.call()
+	return _mesh[naam]
+
+
+static func _mat_shader(naam: String, waarden := {}) -> ShaderMaterial:
+	var k := naam + str(waarden)
+	if not _m.has(k):
+		_m[k] = Landschap.shader(naam, waarden)
+	return _m[k]
+
+
+func sporen() -> void:
+	var kubus: Mesh = _vorm("kubus", func(): return BoxMesh.new())
+	# 1. sporen: twee rails (0,7175 m uit het midden), dwarsligger om de 0,6 m, ballastbed
+	var rails := []
+	var liggers := []
+	var ballast := []
+	var liggers_h := []
+	var ballast_h := []
+	var bed_h := []
+	for s in R["sporen"]:
+		for st in stukken(s["pts"], 4.0):
+			var h := is_hsl(st[0])
+			var c := cos(st[2])
+			var sn := sin(st[2])
+			for o in [-0.7175, 0.7175]:
+				rails.append(blok_t(st[0] - sn * o, st[1] + c * o, 0.08, st[2], st[3] + 0.02, 0.16, 0.07))
+			if h and s["soort"] == "doorgaand":
+				# HSL: één breed ballastbed onder allebei de sporen
+				if s["id"] == "doorgaand-heen":
+					bed_h.append(blok_t(st[0], st[1] - 2.25, -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
+				continue
+			(ballast_h if h else ballast).append(blok_t(st[0], st[1], -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
+		for st in stukken(s["pts"], 0.6):
+			if is_hsl(st[0]):
+				liggers_h.append(Transform3D(Basis(Vector3.UP, st[2]), p(st[0], st[1], -0.075)))
+				continue
+			liggers.append(blok_t(st[0], st[1], -0.06, st[2], 0.26, 0.16, 2.6))
+	veel("Rails", kubus, rails, _mat_shader("rail"))
+	veel("Dwarsliggers", kubus, liggers, mat("ligger", Color(0.36, 0.34, 0.31)), false, 1400.0)
+	veel("Ballast", _vorm("ballast", ballastbed), ballast, _mat_shader("stenen", {"kleur": Color(0.60, 0.56, 0.51), "roest": 0.6}), false)
+	var grijs := _mat_shader("stenen", {"kleur": Color(0.60, 0.60, 0.61), "maat": 0.06})
+	veel("Ballast", _vorm("ballast", ballastbed), ballast_h, grijs, false)
+	veel("Ballastbed HSL", _vorm("bed", func(): return ballastbed(4.1, 5.15)), bed_h, grijs, false)
+	veel("Tweeblokdwarsliggers", _vorm("tweeblok", tweeblok), liggers_h, null, false, 1400.0)
+
+
+func perrons() -> void:
+	var kubus: Mesh = _vorm("kubus", func(): return BoxMesh.new())
+	# 2. perrons (eilanden), witte rand en gele lijn, lantaarns en naamborden
+	for pr in R["perrons"]:
+		var lang: float = pr["x1"] - pr["x0"]
+		var breed: float = pr["y1"] - pr["y0"]
+		var cx: float = (pr["x0"] + pr["x1"]) * 0.5
+		var cy: float = (pr["y0"] + pr["y1"]) * 0.5
+		wereld.vloer(pr["x0"], pr["x1"], pr["y0"], pr["y1"], 0.65)
+		los("Perron", kubus, blok_t(cx, cy, 0.1, 0.0, lang, 1.1, breed), Landschap.shader("perron"))
+		for ye in [pr["y0"] + 0.2, pr["y1"] - 0.2]:
+			los("Perronrand", kubus, blok_t(cx, ye, 0.66, 0.0, lang, 0.02, 0.4), mat("rand", Color(0.92, 0.92, 0.9)))
+		for ye in [pr["y0"] + 0.75, pr["y1"] - 0.75]:
+			los("Gele lijn", kubus, blok_t(cx, ye, 0.665, 0.0, lang, 0.02, 0.12), mat("geel", Color(1.0, 0.79, 0.09), 0.6))
+	# gebouwen, kappen, lantaarns, meubels en borden: scripts/stations.gd (onderaan, bij het land)
+
+
+func bovenleiding() -> void:
+	# 3. bovenleiding: portalen, steunen en draden (scripts/bovenleiding.gd): 3 kV vakwerk, 25 kV losse masten
+	var bl := Bovenleiding.new()
+	bl.wereld = wereld
+	bl.bocht = bocht
+	bl.bouw(doel, R)
+
+
+## Seinen, borden, kilometerpaaltjes en balises.
+func borden() -> void:
+	var kubus: Mesh = _vorm("kubus", func(): return BoxMesh.new())
+	var mast := mat("mast", Color(0.44, 0.47, 0.51), 0.5, 0.6)
+	var bol: Mesh = _vorm("bol", func():
+		var b := SphereMesh.new()
+		b.radius = 0.5
+		b.height = 1.0
+		return b)
+	# 4. seinen: mast, zwart paneel, drie lampen (groen boven, geel, rood); het beeld uit het bestand
+	var zwart := mat("zwart", Color(0.04, 0.04, 0.05), 0.6)
+	var lampkleur := {"g": Color(0.1, 1.0, 0.45), "y": Color(1.0, 0.8, 0.1), "r": Color(1.0, 0.12, 0.1)}
+	for s in R["seinen"]:
+		los("Sein %s mast" % s["naam"], kubus, blok_t(s["x"], s["y"], 2.8, 0.0, 0.2, 5.6, 0.2), mast)
+		los("Sein %s paneel" % s["naam"], kubus, blok_t(s["x"], s["y"], 5.2, 0.0, 0.22, 1.75, 0.86), zwart)
+		los("Sein %s bovenpaneel" % s["naam"], kubus, blok_t(s["x"], s["y"], 6.45, 0.0, 0.2, 0.58, 0.78), zwart)
+		var i := 0
+		for k in ["g", "y", "r"]:
+			var aan: bool = s["beeld"] == k
+			var m := mat("lamp_" + k, lampkleur[k], 0.3, 0.0, 4.0) if aan else mat("uit", Color(0.1, 0.1, 0.1), 0.4)
+			los("Sein %s lamp %s" % [s["naam"], k], bol, blok_t(s["x"] - 0.14, s["y"], 5.75 - i * 0.55, 0.0, 0.32, 0.32, 0.32), m)
+			i += 1
+		if String(s.get("cijfer", "")) != "":
+			# BD (blauw) = einde van het HTC-gebied
+			var c := tekst(String(s["cijfer"]), p(s["x"] - 0.12, s["y"], 6.45), 0.6, Color(0.35, 0.6, 1.0) if s.get("bd", false) else Color(1.0, 0.8, 0.1))
+			c.rotation.y = -PI / 2
+			if bocht:
+				c.transform = bocht.t(c.transform)
+
+	# 5. borden: stopbord en kilometerpaaltjes (dwars op het spoor, leesbaar vanuit de cabine)
+	var wit := mat("wit", Color(0.95, 0.95, 0.95), 0.5)
+	for b in R["borden"]:
+		if b["soort"] == "stopbord":
+			los("Stopbord", kubus, blok_t(b["x"], b["y"], 2.6, 0.0, 0.05, 0.8, 0.8), wit)
+			los("Stopbord paal", kubus, blok_t(b["x"], b["y"], 1.1, 0.0, 0.1, 2.2, 0.1), mast)
+			var st := tekst("STOP", p(b["x"] - 0.04, b["y"], 2.6), 0.5, Color.BLACK)
+			st.rotation.y = -PI / 2
+			if bocht:
+				st.transform = bocht.t(st.transform)
+		elif b["soort"] == "km":
+			los("Km %s" % b["tekst"], kubus, blok_t(b["x"], b["y"], 1.2, 0.0, 0.05, 0.7, 0.5), wit)
+			var kt := tekst(String(b["tekst"]), p(b["x"] - 0.04, b["y"], 1.2), 0.6, Color.BLACK)
+			kt.rotation.y = -PI / 2
+			if bocht:
+				kt.transform = bocht.t(kt.transform)
+		elif b["soort"] == "systeemgrens":
+			los("Grens paal", kubus, blok_t(b["x"] + 0.1, b["y"], 2.3, 0.0, 0.14, 4.6, 0.14), mast)
+			systeembord(b["x"], b["y"], 4.0, b["boven"], false)
+			systeembord(b["x"], b["y"], 2.7, b["onder"], b.get("onderDoorgestreept", true))
+		elif b["soort"] == "spanning":
+			spanningsbord(b["x"], b["y"], b["teken"], b.get("tekst", ""))
+	var geelm := mat("balise", Color(1.0, 0.79, 0.09), 0.6)
+	for b in R["balises"]:
+		los("Eurobalise %s" % b["groep"], kubus, blok_t(b["x"], b["y"], 0.1, 0.0, 0.5, 0.12, 0.36), geelm)

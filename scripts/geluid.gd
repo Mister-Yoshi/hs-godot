@@ -112,9 +112,8 @@ func _process(dt: float) -> void:
 	if rijden.fase != _fase:
 		if rijden.fase == rijden.Fase.DEUREN:
 			speel("deur_dicht", -9.0)
-		elif rijden.fase == rijden.Fase.AANGEKOMEN:
+		elif rijden.fase == rijden.Fase.AANGEKOMEN or rijden.fase == rijden.Fase.INSTAPPEN and _fase == rijden.Fase.RIJDEN:
 			speel("lucht", -10.0, 0.9)
-			get_tree().create_timer(0.8).timeout.connect(func(): speel("deur_open", -8.0))
 		_fase = rijden.fase
 	# wissels: elk draaistel tikt over de punten
 	if rijden.pos > _pos and rijden.pos - _pos < 60.0 and rijden.v > 2.0:

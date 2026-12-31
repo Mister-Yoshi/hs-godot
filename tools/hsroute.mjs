@@ -113,6 +113,60 @@ export function build(H, van, naar, DMI) {
     dmi: { url: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", start: { hs3d: "start", line: f.l.id, dir: f.dir, from: SA.id, to: SB.id, train: "nimbus", lim } } };
 }
 
+/* ---- een hele rit met tussenstops (gewest): de stukken van halte tot halte aan elkaar, met bochten ----
+   Elk stuk komt uit build() hierboven. Op een tussenstation gaat het aankomstspoor over in het vertrekspoor.
+   Bochten: HS Net kent alleen rechte lijnen op de kaart. De bochten zijn dus verzonnen (vast "toeval"), maar gemeten LANGS het spoor:
+   elk baanvak blijft precies zo lang als in HS Net, en onderweg draait de baan van de ene richting op de kaart naar de volgende.
+   Stations liggen recht (1,3 km aan weerszijden). */
+const RECHT = 1300;
+export function bochten(stukken) { /* stukken: [{ x0, x1, hoek (rad, richting op de kaart), hsl }] → bogen [{ a, b, k (1/straal, + = linksom), o (overgangsboog) }] */
+  let zaad = 151; const rnd = () => { zaad = (zaad * 1103515245 + 12345) % 2147483648; return zaad / 2147483648; };
+  const norm = (h) => { while (h > Math.PI) h -= 2 * Math.PI; while (h < -Math.PI) h += 2 * Math.PI; return h; }, uit = [];
+  let h = stukken[0].hoek; const doel = stukken.map((s, i) => (i + 1 < stukken.length ? s.hoek + norm(stukken[i + 1].hoek - s.hoek) / 2 : s.hoek));
+  stukken.forEach((s, i) => {
+    const Rmin = s.hsl ? 9000 : 1900, Rmax = s.hsl ? 16000 : 4200, o = s.hsl ? 420 : 180, a = s.x0 + RECHT, b = s.x1 - RECHT;
+    /* één boog die dh draait, ergens tussen x en tot; geeft het eind terug */
+    const boog = (x, dh, R) => { const L = Math.max(o * 2.2, Math.abs(dh) * R + o), k = dh / (L - o); uit.push({ a: r2(x), b: r2(x + L), k: Math.round(k * 1e9) / 1e9, o }); h += dh; return x + L; };
+    const eind = doel[i], lang = (dh, R) => Math.max(o * 2.2, Math.abs(dh) * R + o); let x = a;
+    for (;;) { x += 300 + rnd() * (s.hsl ? 5000 : 2600); const R = Rmin + rnd() * (Rmax - Rmin), rest = norm(eind - h);
+      /* slingeren rond de kaartrichting, maar op tijd terug naar de richting van het volgende station */
+      const w = norm(s.hoek + (rnd() - 0.5) * 0.9 - h), nodig = lang(norm(eind - (h + w)), Rmin * 1.15) + 1200;
+      if (x + lang(w, R) + nodig < b) { if (Math.abs(w) > 0.03) x = boog(x, w, R); continue; }
+      if (Math.abs(rest) < 0.0005) break; const R1 = Math.max(Rmin, Math.min(Rmax, (b - x - o - 50) / Math.abs(rest)));
+      x = Math.min(x, b - lang(rest, R1)); const vorige = uit.length ? uit[uit.length - 1].b : a; boog(Math.max(x, vorige, a), rest, R1); break; }
+  });
+  return uit;
+}
+export function rit(H, haltes, DMI) {
+  const N = H.get(), vind = (q) => N.st.find((s) => s.id === q || [s.n, s.nf].some((x) => (x || "").toLowerCase() === String(q).toLowerCase()));
+  const D = [], ST = haltes.map((q) => { const s = vind(q); if (!s) throw new Error("station niet gevonden: " + q); return s; });
+  for (let i = 1; i < ST.length; i++) D.push(build(H, ST[i - 1].id, ST[i].id, DMI));
+  if (D.some((d) => d.lijn.id !== D[0].lijn.id || d.lijn.richting !== D[0].lijn.richting)) throw new Error("deze haltes liggen niet op één lijn: " + D.map((d) => d.lijn.label).join(", "));
+  let x = 0; const off = D.map((d) => { const o = x; x += d.lengte; return o; }), L = x, laatste = D.length - 1;
+  const uit = { sporen: [], perrons: [], portalen: [], seinen: [], borden: [], balises: [], grenzen: [], spoorstukken: [], stations: [], lim: [] };
+  D.forEach((d, k) => { const o = off[k], van = k === 0 ? -1e9 : 0, tot = k === laatste ? 1e9 : d.lengte;
+    d.sporen.forEach((s) => { let pts = s.pts; if (pts[pts.length - 1][0] <= van || pts[0][0] >= tot) return; /* perronsporen zijn recht: afknippen op de stopplaats */
+      if (pts[0][0] < van || pts[pts.length - 1][0] > tot) { if (pts.length > 2) throw new Error("wissel over de grens van een stuk"); pts = pts.map((q) => [Math.min(tot, Math.max(van, q[0])), q[1]]); }
+      uit.sporen.push({ id: s.id, soort: s.soort, pts: pts.map((q) => [r2(q[0] + o), q[1]]) }); });
+    d.perrons.forEach((p) => { if (p.station === d.van.naam && k > 0) return; uit.perrons.push(Object.assign({}, p, { x0: r2(p.x0 + o), x1: r2(p.x1 + o) })); });
+    for (const n of ["portalen", "seinen", "balises", "borden"]) d[n].forEach((q) => { if (q.soort === "km" || q.x < van || (q.x >= tot && !(q.soort === "stopbord"))) return; uit[n].push(Object.assign({}, q, { x: r2(q.x + o) }, n === "seinen" ? { naam: "A" + String(Math.round((q.x + o) / 100)).padStart(4, "0") } : {})); });
+    d.grenzen.forEach((g) => uit.grenzen.push(Object.assign({}, g, { x: r2(g.x + o) })));
+    d.spoorstukken.forEach((g) => uit.spoorstukken.push(Object.assign({}, g, { a: r2(g.a + o), b: r2(g.b + o) })));
+    d.dmi.start.lim.forEach((z) => uit.lim.push({ a: r2(Math.max(z.a, k ? 0 : z.a) + o), b: r2(Math.min(z.b, k === laatste ? z.b : d.lengte) + o), v: z.v }));
+    if (k === 0) uit.stations.push(Object.assign({}, d.van, { x: 0 })); uit.stations.push(Object.assign({}, d.naar, { x: r2(o + d.lengte) })); });
+  uit.portalen.sort((a, b) => a.x - b.x); const po = []; uit.portalen.forEach((p) => { if (!po.length || p.x - po[po.length - 1].x > 12) po.push(p); }); uit.portalen = po;
+  /* spoor van de trein, als één lijn */
+  const spoor = uit.sporen.filter((s) => s.id.startsWith("trein") || s.id === "doorgaand-heen").flatMap((s) => s.pts).sort((a, b) => a[0] - b[0]).filter((q, i, a) => !i || q[0] - a[i - 1][0] > 0.01);
+  const yBij = (x) => { let i = spoor.findIndex((q) => q[0] >= x); if (i <= 0) i = 1; const a = spoor[i - 1], b = spoor[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
+  for (let k = 1; k * 1000 < L; k++) uit.borden.push({ soort: "km", tekst: String(k), x: k * 1000, y: r2(yBij(k * 1000) + 2.8) });
+  /* richting op de kaart: x naar rechts, y omlaag; linksom = positief. De rit begint recht vooruit (hoek 0) */
+  const hoek = ST.slice(1).map((s, i) => -Math.atan2(s.y - ST[i].y, s.x - ST[i].x)), h0 = hoek[0];
+  const bogen = bochten(D.map((d, k) => ({ x0: off[k], x1: off[k] + d.lengte, hoek: hoek[k] - h0, hsl: d.spoorstukken.some((g) => g.hsl) })));
+  const E = D[laatste], lim = uit.lim; delete uit.lim;
+  return Object.assign({ versie: 2, gemaakt: E.gemaakt, eenheden: E.eenheden, lijn: E.lijn, trein: E.trein, lengte: r2(L), van: uit.stations[0], naar: uit.stations[uit.stations.length - 1], daarna: E.daarna, rijdraadHoogte: E.rijdraadHoogte, spanningsloos: E.spanningsloos },
+    uit, { spoor, bogen, dmi: { url: E.dmi.url, start: Object.assign({}, D[0].dmi.start, { to: E.dmi.start.to, lim }) } });
+}
+
 /* ---- opdrachtregel ---- */
 if (import.meta.url === "file://" + path.resolve(process.argv[1] || "")) {
   const van = arg("van", "Rutledge Centraal"), naar = arg("naar", "Rutledge Airport"), uit = arg("uit", "data/route-" + (van + "-" + naar).toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".json");
@@ -120,6 +174,10 @@ if (import.meta.url === "file://" + path.resolve(process.argv[1] || "")) {
   vm.runInContext(await read(arg("engine", ENGINE)), ctx, { filename: "hs-net.js" });
   const raw = JSON.parse(await read(arg("net", WORKER))), net = raw.net || raw; ctx.HS.net.use(net);
   const DMI = dmiCab(await read(arg("dmi", "https://mister-yoshi.github.io/HS_DMI.html")));
+  if (arg("haltes", "")) { /* hele rit met tussenstops: --haltes "Rutledge Centraal,Rutledge Airport,Monville,Blokum" --uit data/rit-….json */
+    const R = rit(ctx.HS.net, arg("haltes", "").split(",").map((t) => t.trim()), DMI), f = arg("uit", "data/rit-" + (R.van.naam + "-" + R.naar.naam).toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".json");
+    fs.writeFileSync(f, JSON.stringify(R)); const st = R.bogen.map((b) => Math.round(1 / Math.abs(b.k)));
+    console.log("✓ " + f + ": " + R.lijn.label + " · " + R.stations.map((s) => s.naam + " (spoor " + s.sp + "/" + s.n + ", km " + (s.x / 1000).toFixed(1) + ")").join(" → ") + " · " + R.bogen.length + " bochten, kleinste straal " + Math.min(...st) + " m · " + R.portalen.length + " portalen"); process.exit(0); }
   const R = build(ctx.HS.net, van, naar, DMI); fs.mkdirSync(path.dirname(uit), { recursive: true }); fs.writeFileSync(uit, JSON.stringify(R, null, 1));
   console.log("✓ " + uit + ": " + R.lijn.label + " · " + R.van.naam + " (spoor " + R.van.sp + "/" + R.van.n + (R.van.kop ? ", kopstation" : "") + ") → " + R.naar.naam + " (spoor " + R.naar.sp + "/" + R.naar.n + ") · " + (R.lengte / 1000).toFixed(1) + " km · " + R.sporen.length + " sporen · " + R.seinen.length + " seinen · " + R.portalen.length + " portalen");
 }

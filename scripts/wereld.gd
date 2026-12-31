@@ -7,6 +7,7 @@ const VAK := 16.0
 const STAP := 0.45            # zo hoog stap je zonder te springen
 const LANG := 1.75
 
+var dx := 0.0                 # plek van x = 0 langs de route (stukken van een lange rit, stroom.gd)
 var land                      # landschap.gd: hoogte van het terrein
 var poortjes: Array = []      # poortjes.gd, met scan()
 var zitplekken: Array = []    # [Vector2 (x, y), hoogte, draaiing]
@@ -77,3 +78,7 @@ func vast(x: float, y: float, z: float, r := 0.32) -> bool:
 		if x > b[0] - r and x < b[1] + r and y > b[2] - r and y < b[3] + r and z + LANG > b[4] and z + 0.35 < b[5]:
 			return true
 	return false
+
+
+func automaat(p: Vector3) -> bool:
+	return automaten.any(func(a): return Vector2(a.x - p.x, a.y - p.y).length() < 1.6 and absf(a.z - p.z) < 1.0)

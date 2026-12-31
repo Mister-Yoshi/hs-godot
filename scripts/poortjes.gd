@@ -10,6 +10,7 @@ const SCHUIN := -0.3          # de zuil helt naar de hal
 const HOOG := 1.8
 const OPEN_SEC := 5.0
 
+var dx := 0.0                     # plek van x = 0 langs de route (lange ritten)
 var x := 0.0
 var vloer := 0.65
 var banen: Array = []         # {y, br, kant: 0 beide | 1 alleen in | -1 alleen uit, deuren, blok, led, open, tijd, richting}

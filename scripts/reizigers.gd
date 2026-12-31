@@ -11,6 +11,7 @@ const UITGANG := [1, 5, 7, 8, 10, 11]
 const BEREIK := 420.0             # verder weg staat alles stil
 
 var wereld
+var dx := 0.0                     # plek van x = 0 langs de route (lange ritten)
 var perrons: Array = []
 var hal := {}                     # xv, xa, m, yb en poort (alleen een kopstation met hal)
 var lopers: Array = []
@@ -281,8 +282,10 @@ func _process(dt: float) -> void:
 	if Engine.is_editor_hint() or lopers.is_empty():
 		return
 	var cam := get_viewport().get_camera_3d()
-	if cam and (cam.global_position.x < _x.x - BEREIK or cam.global_position.x > _x.y + BEREIK):
-		return
+	if cam:
+		var cx := to_local(cam.global_position).x
+		if cx < _x.x - BEREIK or cx > _x.y + BEREIK:
+			return
 	stap(minf(dt, 0.05), wereld.speler)
 
 

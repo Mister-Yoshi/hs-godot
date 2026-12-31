@@ -14,6 +14,8 @@ const MAST_C := 3.6          # afstand mast C tot hart spoor
 const ANKER := 18            # om de zoveel masten C een mast met tuidraden
 
 var wereld
+var bocht = null            # scripts/baan.gd: de baan heeft hier bochten
+static var _vormen := {}    # mastvormen, één keer gemaakt
 var ouder: Node3D
 var R := {}
 var H := 5.65                # hoogte rijdraad
@@ -59,7 +61,12 @@ func bouw(naar: Node3D, route: Dictionary) -> void:
 		for y in ys:
 			if uniek.is_empty() or y - uniek[-1] > 1.2:
 				uniek.append(y)
+		var buiten: bool = po.get("buiten", false)     # staat in het volgende stuk; hier alleen de draden ernaartoe
 		var o := "A" if po["e"] != "25" else ("C" if uniek.size() == 2 and uniek[1] - uniek[0] < 6.0 else "B")
+		if buiten:
+			if o == "C":
+				rij_c.append([x, uniek[0], uniek[1]])
+			continue
 		if o == "C":
 			# lokaal: spoor in het midden, mast aan de kant −z (links van het spoor); rechts gespiegeld
 			masten["C"].append(Transform3D(Basis.IDENTITY, Vector3(x, 0, -uniek[1])))
@@ -68,7 +75,7 @@ func bouw(naar: Node3D, route: Dictionary) -> void:
 			if wereld:
 				wereld.paal(x, uniek[1] + MAST_C, 0.22)
 				wereld.paal(x, uniek[0] - MAST_C, 0.22)
-			if rij_c.size() % ANKER == 0:
+			if (int(po["nr"]) if po.has("nr") else rij_c.size()) % ANKER == 0:
 				tuien.append(masten["C"][-1])
 				tuien.append(masten["C"][-2])
 			continue
@@ -97,15 +104,21 @@ func bouw(naar: Node3D, route: Dictionary) -> void:
 	for o in ["A", "B"]:
 		if masten[o].is_empty():
 			continue
-		zet("Masten", mast_mesh(o), masten[o], 0.0, 0.0)
-		zet("Mastvoeten", voet_mesh(), masten[o], 0.0, 500.0)
-		zet("Portaalbalken", balk_mesh(o, vakmaat[o]), balken[o], 0.0, 0.0)
-		zet("Hangsteunen", arm_mesh(o), armen[o], 0.0, 900.0)
+		zet("Masten", vorm("mast_mesh" + o, func(): return mast_mesh(o)), masten[o], 0.0, 0.0)
+		zet("Mastvoeten", vorm("voet_mesh", func(): return voet_mesh()), masten[o], 0.0, 500.0)
+		zet("Portaalbalken", vorm("balk_mesh" + o, func(): return balk_mesh(o, vakmaat[o])), balken[o], 0.0, 0.0)
+		zet("Hangsteunen", vorm("arm_mesh" + o, func(): return arm_mesh(o)), armen[o], 0.0, 900.0)
 	if not masten["C"].is_empty():
-		zet("HSL-masten", hsl_mast_mesh(), masten["C"], 0.0, 0.0)
-		zet("HSL-uitliggers", hsl_arm_mesh(), masten["C"], 0.0, 1500.0)
-		zet("HSL-tuidraden", tui_mesh(), tuien, 0.0, 500.0)
+		zet("HSL-masten", vorm("hsl_mast_mesh", func(): return hsl_mast_mesh()), masten["C"], 0.0, 0.0)
+		zet("HSL-uitliggers", vorm("hsl_arm_mesh", func(): return hsl_arm_mesh()), masten["C"], 0.0, 1500.0)
+		zet("HSL-tuidraden", vorm("tui_mesh", func(): return tui_mesh()), tuien, 0.0, 500.0)
 	draden(sporen, rij_c)
+
+
+static func vorm(naam: String, maak: Callable) -> Mesh:
+	if not _vormen.has(naam):
+		_vormen[naam] = maak.call()
+	return _vormen[naam]
 
 
 static func _mat(k: Color, ruw: float, metaal: float) -> StandardMaterial3D:
@@ -329,7 +342,10 @@ func tui_mesh() -> ArrayMesh:
 func draden(sporen: Array, rij_c: Array) -> void:
 	var xs := []
 	var es := {}
+	var nrs := {}
 	for po in R["portalen"]:
+		if po.has("nr"):
+			nrs[float(po["x"])] = int(po["nr"])
 		xs.append(float(po["x"]))
 		es[float(po["x"])] = po["e"]
 	var lijst := []
@@ -349,7 +365,7 @@ func draden(sporen: Array, rij_c: Array) -> void:
 			var x0: float = stops[i - 1]
 			var x1: float = stops[i]
 			var l := x1 - x0
-			var zz := 0.2 if roundi((x0 + 262.0) / 60.0) % 2 == 0 else -0.2
+			var zz := 0.2 if (nrs[x0] if nrs.has(x0) else (nrs[x1] + 1 if nrs.has(x1) else roundi((x0 + 262.0) / 60.0))) % 2 == 0 else -0.2
 			var y0: float = spoor_y(a, x0) + zz
 			var y1: float = spoor_y(a, x1) - zz
 			if i == 1 and absf(x0 - eind) < 0.1:
@@ -364,8 +380,12 @@ func draden(sporen: Array, rij_c: Array) -> void:
 						lijst.append(draad(iso + Vector3(0, 0, d), los_ + Vector3(0, 0, d), w[2]))
 				x0 = c
 				l = x1 - x0
+			var delen := 6 if bocht and not bocht.recht else 1
 			for d in ([0.0] if es.get(x0, es.get(x1, "3")) == "25" else [-0.03, 0.03]):
-				lijst.append(draad(Vector3(x0, H, -y0 + d), Vector3(x1, H, -y1 + d), 0.016))
+				for k in delen:
+					var f0 := float(k) / delen
+					var f1 := float(k + 1) / delen
+					lijst.append(draad(Vector3(lerpf(x0, x1, f0), H, -lerpf(y0, y1, f0) + d), Vector3(lerpf(x0, x1, f1), H, -lerpf(y0, y1, f1) + d), 0.016))
 			var zeeg := 0.95 * pow(l / 60.0, 2.0)
 			var n := maxi(1, ceili(l / 7.5))
 			var vorig := Vector3(x0, H + 1.3, -y0)
@@ -394,7 +414,7 @@ func draden(sporen: Array, rij_c: Array) -> void:
 					vorig = q
 	var st := nieuw()
 	Land.blok(st, Vector3.ZERO, Vector3.ONE)
-	var m := st.commit()
+	var m := vorm("draad", st.commit)
 	m.surface_set_material(0, koper)
 	zet("Draden", m, lijst, 0.0, 0.0, false)
 	if not isolatoren.is_empty():
@@ -434,12 +454,15 @@ func zet(naam: String, mesh: Mesh, ts: Array, van: float, tot: float, schaduw :=
 		per[k].append(t)
 	for k in per:
 		var m := Vector3((k + 0.5) * 240.0, 0, 0)
+		if bocht:
+			m = bocht.p(m)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = mesh
 		mm.instance_count = per[k].size()
 		for i in per[k].size():
-			mm.set_instance_transform(i, Transform3D(per[k][i].basis, per[k][i].origin - m))
+			var t: Transform3D = bocht.t(per[k][i]) if bocht else per[k][i]
+			mm.set_instance_transform(i, Transform3D(t.basis, t.origin - m))
 		var mi := MultiMeshInstance3D.new()
 		mi.name = naam
 		mi.multimesh = mm

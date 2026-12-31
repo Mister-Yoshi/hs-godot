@@ -54,6 +54,26 @@ De HSL-rit is 74 km; de scène bouwt de eerste 20 km (*Route > Bouw Tot* en *Rij
 
 De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per portaal). Code: `scripts/bovenleiding.gd`.
 
+## Het gewest: HST 151 van Rutledge Centraal naar Blokum
+`scenes/gewest.tscn` (openen, dan **F6**) is de eerste lange rit: 129,7 km, vier stations (Rutledge Centraal, Rutledge Airport, Monville, Blokum), op de echte afstanden van HS Net.
+
+- **Tussenstops**: stop bij het stopbord, de deuren aan de perronkant komen vrij, **Enter** = verder. Vergeet je een halte, dan gaat de rit door naar de volgende.
+- **J** = bij stilstand springen naar 4,5 km voor de volgende halte (Rutledge Airport – Monville is 90 km). De DMI begint daar gewoon opnieuw, vanaf het laatste station.
+- **R** = terug naar het laatste station. **C** = kijken vanaf het perron, of onderweg vanaf de berm.
+
+**Bochten.** HS Net kent alleen rechte lijnen op de kaart. `tools/hsroute.mjs` verzint de bochten (vast "toeval", straal 1900 m of meer, met overgangsbogen) en meet LANGS het spoor: elk baanvak blijft precies zo lang als in HS Net. De baan draait mee met de richting op de kaart en stations liggen recht. Alles in de game rekent in meters langs de route; `scripts/baan.gd` zegt waar dat in de wereld ligt. In een bocht hangt elk rijtuig tussen zijn twee draaistellen (`zet()` in `scripts/trein.gd`).
+
+**De wereld bouwt mee.** `scripts/stroom.gd` bouwt stukken van 500 m tot 3,7 km vooruit en ruimt ze achter de trein op, op een andere rekenkern. Het land per stuk staat in `scripts/land_stuk.gd`, spoor, seinen en borden in `scripts/bouwer.gd`. De oorsprong van de wereld schuift mee, anders rekent Godot na tientallen kilometers te grof.
+
+Rit maken, borden maken en testen:
+```
+node tools/hsroute.mjs --haltes "Rutledge Centraal,Rutledge Airport,Monville,Blokum" --uit data/rit-hst151-rutledge-blokum.json
+node tools/borden.mjs --station s39,s548
+godot --headless --path . -s res://tests/gewest_test.gd
+node tools/test/dmi_rit.mjs        # tussenstop en springen op de echte DMI
+```
+HSL in een lange rit (taluds, hoge hekken) kan `land_stuk.gd` nog niet: dat is de volgende stap, naar Adlersbrunn Centraal.
+
 ## Overgang HTC/HCTS en 3/25 kV
 Waar in HS Net de beveiliging of de spanning wisselt, zet `tools/hsroute.mjs` de borden neer: BD op het laatste HTC-sein, Eurobalises 500 m ervoor en op de grens, CAB boven het doorgestreepte HTC (of andersom), en blauwe bovenleidingsborden: twee strepen = aankondiging, liggende streep = stroomafnemer neer, staande streep = weer op. De lengte van het spanningsloze stuk komt uit de DMI. De DMI kondigt aan en bewaakt; **P** legt de stroomafnemer neer of op. Controle met de echte DMI: `node tools/test/dmi_grens.mjs`.
 

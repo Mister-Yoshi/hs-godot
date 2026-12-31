@@ -24,26 +24,30 @@ var _m := {}
 var _tex := {}
 
 
-func bouw(naar: Node3D, R: Dictionary, bouw_van: float) -> void:
+func bouw(naar: Node3D, R: Dictionary, _bouw_van: float) -> void:
 	ouder = naar
 	for kant in ["van", "naar"]:
-		var s: Dictionary = R[kant]
-		var ps: Array = R["perrons"].filter(func(o): return o["station"] == s["naam"])
-		if ps.is_empty():
-			continue
-		hal_ = {}
-		wereld.zitplekken = []
-		if s["kop"] and s["n"] >= 8:
-			kopstation(s, ps)
-		elif s["n"] >= 12:
-			luchthaven(s, ps)
-		else:
-			gewoon(s, ps)
-		if drukte > 0.0:
-			var rz := Reizigers.new()
-			ouder.add_child(rz)
-			rz.bouw(self, s, ps, hal_, wereld.zitplekken, drukte)
-			wereld.mensen.append(rz)
+		een(R[kant], R["perrons"])
+
+
+## Eén station (perrons van andere stations tellen niet mee).
+func een(s: Dictionary, perrons: Array) -> void:
+	var ps: Array = perrons.filter(func(o): return o["station"] == s["naam"])
+	if ps.is_empty():
+		return
+	hal_ = {}
+	wereld.zitplekken = []
+	if s["kop"] and s["n"] >= 8:
+		kopstation(s, ps)
+	elif s["n"] >= 12:
+		luchthaven(s, ps)
+	else:
+		gewoon(s, ps)
+	if drukte > 0.0:
+		var rz := Reizigers.new()
+		ouder.add_child(rz)
+		rz.bouw(self, s, ps, hal_, wereld.zitplekken, drukte)
+		wereld.mensen.append(rz)
 
 
 # ---------- hulpjes ----------

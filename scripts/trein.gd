@@ -29,10 +29,17 @@ var _pan: Animation
 var _pan_sporen: Array = []
 var _pan_stand := -1.0
 var _geluid := {}
+var neus := 0.0                  # plek van de neus langs de route
+var _groep := {}                 # per rijtuig: knopen, treden en lampen die met dat rijtuig meedraaien
+var _wagen := {}                 # per rijtuig: verschil met een kaarsrechte trein (Transform3D)
+var _bak := {}                   # per rijtuig: [knoop, beginstand]
+var _stel: Array = []            # draaistellen en balgen: [knoop, beginstand, scharnier 0..8]
+var _nimbus := Transform3D.IDENTITY
 
 
 func _ready() -> void:
 	maten = JSON.parse_string(FileAccess.get_file_as_string("res://modellen/nimbus.json"))
+	_rijtuigen()
 	var ap: AnimationPlayer = find_children("*", "AnimationPlayer", true, false)[0]
 	ap.active = false
 	var basis_: Node = ap.get_node(ap.root_node)
@@ -102,15 +109,83 @@ static func rijtuig_maat(r: Dictionary, m: float, d: float) -> Vector2:
 	return Vector2(r["lengte"] - c, -d) if r["gedraaid"] else Vector2(c, d)
 
 
-## Routematen (x, y, z) naar treinmaten (m, d, h) en terug.
+## Routematen (x, y, z) naar treinmaten (m, d, h) en terug: langs het spoor gemeten, dus ook in een bocht of wissel.
 func lokaal(plek: Vector3) -> Vector3:
-	var q := to_local(Vector3(plek.x, plek.z, -plek.y))
-	return Vector3(-q.x, q.z, q.y)
+	return Vector3(neus - plek.x, rijden.spoor_y(plek.x + rijden.bouw_van) - plek.y, plek.z - RAIL)
 
 
 func wereldplek(m: float, d: float, h: float) -> Vector3:
-	var g := to_global(Vector3(-m, h, d))
-	return Vector3(g.x, -g.z, g.y)
+	return Vector3(neus - m, rijden.spoor_y(neus - m + rijden.bouw_van) - d, h + RAIL)
+
+
+# ---------- de trein in de bocht: elk rijtuig hangt tussen zijn twee draaistellen ----------
+
+func _rijtuigen() -> void:
+	var k: Node3D = find_child("Rijtuig_1", true, false).get_parent()
+	var q: Node = k
+	while q != self:
+		_nimbus = q.transform * _nimbus
+		q = q.get_parent()
+	for r in maten["rijtuigen"]:
+		var n := k.get_node("Rijtuig_%d" % r["nr"])
+		_bak[int(r["nr"])] = [n, n.transform]
+		var g := Node3D.new()
+		g.name = "Mee_%d" % r["nr"]
+		add_child(g)
+		_groep[int(r["nr"])] = g
+		_wagen[int(r["nr"])] = Transform3D.IDENTITY
+	for i in 9:
+		var n := k.get_node("Draaistel_%d" % (i + 1))
+		_stel.append([n, n.transform, i])
+		if i < 7:
+			n = k.get_node("Balg_%d" % (i + 1))
+			_stel.append([n, n.transform, i + 1])
+
+
+## Scharnierpunten: de draaistellen, meters achter de neus. Rijtuig i hangt tussen i − 1 en i.
+const SCHARNIER: Array[float] = [7.0, 26.95, 51.65, 76.35, 101.05, 125.75, 150.45, 175.15, 195.0]
+
+
+## De trein neerzetten met de neus op x (langs de route).
+func zet(x: float) -> void:
+	neus = x
+	var p: Array[Vector3] = []
+	for i in 9:
+		var s: float = x - SCHARNIER[i]
+		p.append(route.punt(s, rijden.spoor_y(s + rijden.bouw_van), RAIL).origin)
+	var stand := []
+	for i in 8:
+		var as_ := (p[i] - p[i + 1]).normalized()
+		var b := Basis(as_, Vector3.UP, as_.cross(Vector3.UP).normalized())
+		stand.append(Transform3D(b, p[i] + as_ * SCHARNIER[i]))
+	transform = stand[0]
+	var terug: Transform3D = stand[0].affine_inverse()
+	var naar := _nimbus.affine_inverse()
+	for i in 8:
+		var d: Transform3D = terug * stand[i] if i > 0 else Transform3D.IDENTITY
+		_wagen[i + 1] = d
+		_groep[i + 1].transform = d
+		_bak[i + 1][0].transform = naar * d * _nimbus * _bak[i + 1][1]
+	for q in _stel:
+		var i: int = q[2]
+		var a: Transform3D = _wagen[maxi(1, i)]
+		var b: Transform3D = _wagen[mini(8, i + 1)]
+		var plek := Vector3(-SCHARNIER[i], 0, 0)
+		var m := Transform3D(Basis(Quaternion(a.basis.orthonormalized()).slerp(Quaternion(b.basis.orthonormalized()), 0.5)), a * plek)
+		q[0].transform = naar * m * Transform3D(Basis.IDENTITY, -plek) * _nimbus * q[1]
+
+
+func _rijtuig_bij(m: float) -> int:
+	for i in range(1, 8):
+		if m < SCHARNIER[i]:
+			return i
+	return 8
+
+
+## Treinmaten naar de wereld, op het echte (gedraaide) rijtuig. De richting is die van het rijtuig.
+func beeld(m: float, d: float, h: float) -> Transform3D:
+	var t: Transform3D = transform * _wagen[_rijtuig_bij(m)]
+	return Transform3D(t.basis, t * Vector3(-m, h, d))
 
 
 ## Waar je binnen mag lopen, naar de indeling in hs-nimbus-binnen.js (addBinnen, schot, bistro).
@@ -174,7 +249,7 @@ func _licht(r: Dictionary) -> void:
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 34.0
 		l.distance_fade_length = 12.0
-		add_child(l)
+		_groep[int(r["nr"])].add_child(l)
 
 
 ## Uitschuifbare treden: de vloer ligt 76 cm boven het perron.
@@ -201,7 +276,7 @@ func _trede(d: Dictionary) -> Node3D:
 			mi.position = Vector3(0, q[2], signf(v.y) * q[1])
 			h.add_child(mi)
 		binnen = t[0]
-	add_child(h)
+	_groep[int(d["r"]["nr"])].add_child(h)
 	return h
 
 
@@ -224,11 +299,11 @@ func _knoppen(d: Dictionary) -> void:
 	var buiten := Node3D.new()
 	var bak := trein_maat(d["r"], d["c"] + (-1.13 if d["c"] > 10.0 else 1.13), d["e"])
 	buiten.position = Vector3(-bak.x, 1.56, s * 1.452)
-	add_child(buiten)
+	_groep[int(d["r"]["nr"])].add_child(buiten)
 	_knop(buiten, s, d)
 	var binnen_ := Node3D.new()
 	binnen_.position = Vector3(-naast.x, 2.36, s * WAND)
-	add_child(binnen_)
+	_groep[int(d["r"]["nr"])].add_child(binnen_)
 	_knop(binnen_, -s, d)
 
 
@@ -434,7 +509,7 @@ func _klink(n: String, v: Vector2) -> void:
 	# alleen wat je kunt horen: 28 deuren tegelijk is één geluid genoeg
 	if _geluid.has(n) and (not _geluid[n].playing or _geluid[n].get_playback_position() > 0.1):
 		if absf(speler.x) > 1e5 or absf(speler.x - v.x) < 12.0:
-			_geluid[n].position = Vector3(-v.x, 1.8, v.y)
+			_geluid[n].position = _wagen[_rijtuig_bij(v.x)] * Vector3(-v.x, 1.8, v.y)
 			_geluid[n].play()
 
 
