@@ -56,7 +56,7 @@ func _ready() -> void:
 	if ClassDB.class_exists("WebView"):
 		webview = ClassDB.instantiate("WebView")
 		webview.name = "DMI"
-		webview.set("url", DMI_URL)
+		webview.set("url", DMI_URL + "&t=%d" % int(Time.get_unix_time_from_system()))  # altijd de nieuwste DMI, niet uit de cache
 		webview.set("autoplay", true)
 		webview.set("focused_when_created", false)
 		webview.set("forward_input_events", true)
