@@ -162,6 +162,29 @@ func knip() -> void:
 	R["lengte"] = bouw_tot
 
 
+## Kopstation: sporen en bovenleiding houden op bij de stootjukken, met een eindportaal waar de draden aan vastzitten.
+func kopeinde() -> void:
+	var s: Dictionary = R["van"]
+	var ps: Array = R["perrons"].filter(func(o): return o["station"] == s["naam"])
+	if not s["kop"] or s["n"] < 8 or ps.is_empty() or R["portalen"].is_empty():
+		return
+	var x: float = ps[0]["x0"] + Stations.STOOTJUK - 1.4
+	var uit := []
+	for q in R["sporen"]:
+		var pts: Array = q["pts"]
+		if pts[0][0] < x:
+			var y = Bovenleiding.spoor_y(PackedVector2Array(pts.map(func(o): return Vector2(o[0], o[1]))), x)
+			if y == null:
+				continue
+			pts = [[x, y]] + pts.filter(func(o): return o[0] > x)
+		uit.append({"id": q["id"], "soort": q["soort"], "pts": pts})
+	R["sporen"] = uit
+	var eind: Dictionary = R["portalen"][0].duplicate()
+	eind["x"] = x
+	eind["eind"] = true
+	R["portalen"] = [eind] + R["portalen"].filter(func(o): return o["x"] > x + 20.0)
+
+
 ## Een stuk midden op de vrije baan: alles tussen bouw_van − 1500 en bouw_tot, en daarna opgeschoven zodat bouw_van op 0 ligt
 ## (dicht bij 0 rekent Godot het nauwkeurigst).
 func _verschuif() -> void:
@@ -291,6 +314,7 @@ func bouw() -> void:
 		return
 	R = j
 	knip()
+	kopeinde()
 	wereld = Wereld.new()
 	var kubus := BoxMesh.new()
 	var bol := SphereMesh.new()

@@ -73,6 +73,16 @@ func _initialize():
 	ok(borden == 38, "perronborden bij elk spoor van Centraal en Airport (%d)" % borden)
 	for w in ["Glasdak", "Muren", "Golfdak", "Terminal", "Verkeerstoren", "Klok"]:
 		ok(gebouwd.any(func(q): return q.begins_with(w)), "station heeft: " + w)
+	# kopstation: sporen en bovenleiding houden op bij de stootjukken
+	var RR = n.get_node("Route").R
+	var x_min: float = RR["sporen"].map(func(q): return q["pts"][0][0]).min()
+	var draad_min := 1e9
+	for mi in n.get_node("Route").find_children("*", "MultiMeshInstance3D", true, false):
+		if String(mi.name).begins_with("Draden") or String(mi.name).begins_with("Rails"):
+			for i in mi.multimesh.instance_count:
+				var tf: Transform3D = mi.transform * mi.multimesh.get_instance_transform(i)
+				draad_min = minf(draad_min, tf.origin.x - absf(tf.basis.z.x) * 0.5 if String(mi.name).begins_with("Draden") else tf.origin.x)
+	ok(absf(x_min + 247.0) < 0.1 and RR["portalen"][0]["x"] == x_min and draad_min > -247.2, "sporen en draden eindigen bij de stootjukken (%.1f, draad %.1f)" % [x_min, draad_min])
 	# te voet: uitstappen, over het perron, door de hal naar het plein, en weer instappen
 	var l = n.get_node("Lopen"); var w = n.get_node("Route").wereld
 	r.pos = 0.0; r.v = 0.0; r.zet_trein(0.0); r.fase = r.Fase.INSTAPPEN

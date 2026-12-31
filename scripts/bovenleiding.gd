@@ -9,6 +9,7 @@ extends RefCounted
 const Land := preload("res://scripts/landschap.gd")
 const ONDER := 7.55          # onderkant van de balk
 const MAX_OVERSPANNING := 46.0
+const AFSPAN := 14.0         # lengte van de afspanning bij een stootjuk
 const MAST_C := 3.6          # afstand mast C tot hart spoor
 const ANKER := 18            # om de zoveel masten C een mast met tuidraden
 
@@ -82,6 +83,8 @@ func bouw(naar: Node3D, route: Dictionary) -> void:
 		var stap := (a1 - a0) / n
 		for i in n:
 			balken[o].append(Transform3D(Basis.from_scale(Vector3(1, 1, stap / vakmaat[o])), Vector3(x, ONDER, -(a0 + (i + 0.5) * stap))))
+		if po.get("eind", false):
+			continue          # hier zitten de draden zelf aan de balk vast, zie draden()
 		for i in uniek.size():
 			# steun aan de kant met de meeste ruimte
 			var links: float = (uniek[i + 1] - uniek[i]) if i + 1 < uniek.size() else 99.0
@@ -331,6 +334,11 @@ func draden(sporen: Array, rij_c: Array) -> void:
 		es[float(po["x"])] = po["e"]
 	var lijst := []
 	var hangers := []
+	var isolatoren := []
+	var eind := NAN
+	for po in R["portalen"]:
+		if po.get("eind", false):
+			eind = po["x"]
 	for a: PackedVector2Array in sporen:
 		var stops := [a[0].x]
 		for x in xs:
@@ -344,6 +352,18 @@ func draden(sporen: Array, rij_c: Array) -> void:
 			var zz := 0.2 if roundi((x0 + 262.0) / 60.0) % 2 == 0 else -0.2
 			var y0: float = spoor_y(a, x0) + zz
 			var y1: float = spoor_y(a, x1) - zz
+			if i == 1 and absf(x0 - eind) < 0.1:
+				# afspanning: de laatste meters lopen de draden omhoog en zitten met isolatoren aan de balk
+				var c := x0 + AFSPAN
+				for w in [[H, ONDER + 0.12, 0.016, y0], [H + 1.3, ONDER + 0.72, 0.018, spoor_y(a, x0)]]:
+					var vast_ := Vector3(x0 + 0.3, w[1], -w[3])
+					var los_ := Vector3(c, w[0], -w[3])
+					var iso := vast_.move_toward(los_, 0.7)
+					isolatoren.append(richt(vast_, iso))
+					for d in ([-0.03, 0.03] if w[0] == H and es.get(x0) != "25" else [0.0]):
+						lijst.append(draad(iso + Vector3(0, 0, d), los_ + Vector3(0, 0, d), w[2]))
+				x0 = c
+				l = x1 - x0
 			for d in ([0.0] if es.get(x0, es.get(x1, "3")) == "25" else [-0.03, 0.03]):
 				lijst.append(draad(Vector3(x0, H, -y0 + d), Vector3(x1, H, -y1 + d), 0.016))
 			var zeeg := 0.95 * pow(l / 60.0, 2.0)
@@ -377,7 +397,22 @@ func draden(sporen: Array, rij_c: Array) -> void:
 	var m := st.commit()
 	m.surface_set_material(0, koper)
 	zet("Draden", m, lijst, 0.0, 0.0, false)
+	if not isolatoren.is_empty():
+		st = nieuw()
+		staaf(st, Vector3(0, 0, -0.35), Vector3(0, 0, 0.35), 0.045)
+		for i in 7:
+			Land.buis(st, Vector3(0, 0, -0.28 + i * 0.085), Vector3(0, 0, -0.25 + i * 0.085), 0.09, 0.055, 8)
+		var g := st.commit()
+		g.surface_set_material(0, glas)
+		zet("Isolatoren", g, isolatoren, 0.0, 400.0, false)
 	zet("Hangers", m, hangers, 0.0, 220.0, false)
+
+
+## Tussen a en b, op ware grootte, z langs de lijn.
+static func richt(a: Vector3, b: Vector3) -> Transform3D:
+	var z := (b - a).normalized()
+	var u := Vector3.UP.cross(z).normalized()
+	return Transform3D(Basis(u, z.cross(u), z), (a + b) * 0.5)
 
 
 static func draad(a: Vector3, b: Vector3, dik: float) -> Transform3D:

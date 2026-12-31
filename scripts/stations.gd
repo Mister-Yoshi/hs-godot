@@ -8,6 +8,7 @@ extends RefCounted
 
 const Land := preload("res://scripts/landschap.gd")
 const Bov := preload("res://scripts/bovenleiding.gd")
+const STOOTJUK := 4.4       # stootjukken, meter vanaf het begin van het perron
 const UUR := 7
 const MINUUT := 42
 
@@ -370,8 +371,9 @@ func kopstation(s: Dictionary, ps: Array) -> void:
 	var bl := []
 	for pr in ps:
 		for y in [pr["y1"] + 1.8, pr["y0"] - 1.8]:
-			bl.append(p(x0 + 18.4, y, 0.0))
-			wereld.blok(x0 + 17.6, x0 + 19.2, y - 1.3, y + 1.3, -0.5, 1.5)
+			var bx: float = pr["x0"] + STOOTJUK
+			bl.append(p(bx, y, 0.0))
+			wereld.blok(bx - 0.8, bx + 0.8, y - 1.3, y + 1.3, -0.5, 1.5)
 	st = nieuw()
 	Land.blok(st, Vector3(-0.4, 0.45, 0), Vector3(0.9, 0.9, 2.3))
 	for dz in [-0.8, 0.8]:
