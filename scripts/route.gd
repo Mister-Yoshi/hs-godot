@@ -10,7 +10,7 @@ extends Node3D
 @export_file("*.json") var route_bestand := "res://data/route-rutledge-centraal-rutledge-airport.json"
 ## Opnieuw bouwen in de editor (aanvinken).
 @export var opnieuw := false:
-	set(v):
+	set(_v):
 		opnieuw = false
 		if is_inside_tree():
 			bouw()
@@ -98,7 +98,7 @@ func tekst(t: String, pos: Vector3, grootte := 1.0, kleur := Color.WHITE) -> Lab
 	l.font_size = 64
 	l.outline_size = 0
 	l.modulate = kleur
-	l.double_sided = true
+	l.double_sided = false  # eenzijdig: anders zie je de tekst ook gespiegeld door het bord heen
 	$Gebouwd.add_child(l)
 	return l
 
@@ -160,9 +160,11 @@ func bouw() -> void:
 			koppen.append(blok_t(x, cy, 5.1, 0.0, 1.1, 0.16, 0.4))
 			if nr % 3 == 1:
 				los("Naambord", kubus, blok_t(x, cy, 3.7, 0.0, 4.6, 0.9, 0.1), mat("bord", Color(0.05, 0.16, 0.42), 0.5))
-				for dz in [-0.06, 0.06]:
+				for dz in [-0.06, 0.06]:  # voor- en achterkant van het bord, elk met de tekst naar buiten
 					var naam := tekst(String(pr["station"]), p(x, cy, 3.7), 1.0)
 					naam.position.z += dz
+					if dz < 0.0:
+						naam.rotation.y = PI
 			x += 20.0
 			nr += 1
 	veel("Lantaarnpalen", kubus, palen, mat("paal", Color(0.24, 0.28, 0.35), 0.5, 0.6))
@@ -224,14 +226,14 @@ func bouw() -> void:
 	rng.seed = 151
 	var stammen := []
 	var kronen := []
-	var x := 500.0
-	while x < L - 500.0:
+	var bx := 500.0
+	while bx < L - 500.0:
 		for kant in [-1.0, 1.0]:
 			var y: float = kant * rng.randf_range(35.0, 140.0)
 			var hoogte := rng.randf_range(7.0, 15.0)
-			stammen.append(blok_t(x + rng.randf_range(-8, 8), y, hoogte * 0.2, 0.0, 0.4, hoogte * 0.4, 0.4))
-			kronen.append(Transform3D(Basis.from_scale(Vector3(hoogte * 0.45, hoogte * 0.6, hoogte * 0.45)), p(x, y, hoogte * 0.65)))
-		x += rng.randf_range(12.0, 30.0)
+			stammen.append(blok_t(bx + rng.randf_range(-8, 8), y, hoogte * 0.2, 0.0, 0.4, hoogte * 0.4, 0.4))
+			kronen.append(Transform3D(Basis.from_scale(Vector3(hoogte * 0.45, hoogte * 0.6, hoogte * 0.45)), p(bx, y, hoogte * 0.65)))
+		bx += rng.randf_range(12.0, 30.0)
 	veel("Stammen", kubus, stammen, mat("stam", Color(0.3, 0.22, 0.15)))
 	veel("Kronen", bol, kronen, mat("blad", Color(0.2, 0.32, 0.16), 0.95))
 	var gebouwen := []
