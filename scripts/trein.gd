@@ -196,7 +196,7 @@ func _trede(d: Dictionary) -> Node3D:
 	return h
 
 
-## Drukknoppen bij een reizigersdeur: buiten op het deurblad, binnen op de wand ernaast. Groene ring = vrijgegeven.
+## Drukknoppen bij een reizigersdeur: allebei naast de deur, buiten op de bak en binnen op de wand. Groene ring = vrijgegeven.
 func _knoppen(d: Dictionary) -> void:
 	if not _aan:
 		_aan = StandardMaterial3D.new()
@@ -211,12 +211,11 @@ func _knoppen(d: Dictionary) -> void:
 	var v := trein_maat(d["r"], d["c"], d["e"])
 	var naast := trein_maat(d["r"], d["c"] + (0.69 if d["c"] > 10.0 else -0.69), d["e"])
 	var s := signf(v.y)
-	# buiten: vast aan het blad, zodat hij mee opzij schuift
-	var blad: Node3D = d["bladen"][1][0]
+	# buiten: op de bak naast de deur, net voorbij het blad als dat open staat
 	var buiten := Node3D.new()
+	var bak := trein_maat(d["r"], d["c"] + (-1.13 if d["c"] > 10.0 else 1.13), d["e"])
+	buiten.position = Vector3(-bak.x, 1.56, s * 1.452)
 	add_child(buiten)
-	buiten.global_transform = global_transform * Transform3D(Basis.IDENTITY, Vector3(-v.x + (0.11 if to_local(blad.global_position).x > -v.x else -0.11), 1.50, s * 1.462))
-	buiten.reparent(blad)
 	_knop(buiten, s, d)
 	var binnen_ := Node3D.new()
 	binnen_.position = Vector3(-naast.x, 2.36, s * WAND)
@@ -260,7 +259,7 @@ func reizigersdeur(q: Vector3) -> Variant:
 	for d in deuren:
 		var v := trein_maat(d["r"], d["c"], d["e"])
 		var a := q.y * signf(v.y)
-		if absf(q.x - v.x) < 1.15 and a > 0.35 and a < 3.0 and q.z > 0.2 and q.z < 2.2:
+		if absf(q.x - v.x) < 1.4 and a > 0.35 and a < 3.0 and q.z > 0.2 and q.z < 2.2:
 			return d
 	return null
 
