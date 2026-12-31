@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /* HS Godot – een heel gewest uit HS Net halen, om er vrij in te rijden (scenes/gewest.tscn, rijweg vragen met de GSM-R).
    Alles komt uit de ECHTE hs-net.js: stations, baanvakken, lengtes, sporen per lijn en de routes tussen elk paar stations. Niets wordt nagerekend.
-   Verzonnen (vast "toeval") zijn alleen de bochten, gemeten langs het spoor: elk baanvak blijft zo lang als in HS Net.
+   Daarna altijd: python3 tools/kaart.py. Dat legt de stations en de bochten op één kaart; elk baanvak blijft zo lang als in HS Net.
    node tools/gewest.mjs --gewest Rutledge --net hsnet.json --engine …/hs-net.js --dmi …/HS_DMI.html */
-import fs from "node:fs"; import path from "node:path"; import vm from "node:vm"; import { dmiCab, bochten } from "./hsroute.mjs";
+import fs from "node:fs"; import path from "node:path"; import vm from "node:vm"; import { dmiCab } from "./hsroute.mjs";
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; }, read = async (s) => (/^https?:/.test(s) ? (await fetch(s)).text() : fs.readFileSync(s, "utf8"));
 const GW = arg("gewest", "Rutledge"), UIT = arg("uit", "data/gewest-" + GW.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".json"), r2 = (v) => Math.round(v * 100) / 100;
 const ctx = { console, Date, Math, JSON, setTimeout, clearTimeout, fetch }; ctx.window = ctx; ctx.HS = {}; vm.createContext(ctx);
@@ -22,10 +22,8 @@ const lijn = (a, b) => { const C = []; N.ln.forEach((l) => { if (l.bus) return; 
 const vrij = (a, b) => ({ line: null, dir: 1, label: "Vrije rit", van: a < b ? 1 : 2, naar: a < b ? 1 : 2, min: null });
 const vakken = []; N.sp.forEach((g) => { if (!IN.has(g.a) || !IN.has(g.b)) return; const A = H.st(g.a), B = H.st(g.b), h = lijn(g.a, g.b), t = lijn(g.b, g.a); if (!h || !t) console.log("· geen lijn die op allebei stopt, dus een vrije rit: " + A.n + " – " + B.n);
   const hsl = g.t === "hsl", len = H.km(A, B) * 1000; vakken.push({ a: g.a, b: g.b, len: r2(len), v: +g.v || (hsl ? 300 : 160), e: g.e || (hsl ? "25" : "3"), p: g.p || (hsl ? "hcts" : "htc"), hsl, heen: h || vrij(g.a, g.b), terug: t || vrij(g.b, g.a) }); });
-/* Technicentre: ligt naast de baan achter de wisselstraat van dit station (scripts/gewest.gd), daar moet het spoor langer recht zijn */
-const TC = { station: "s2", naam: "Technicentre Rutledge", recht: 2100 };
-/* bochten per baanvak; heen en terug zijn het dezelfde bochten */
-vakken.forEach((v, i) => { v.bogen = bochten([{ x0: 0, x1: v.len, hoek: 0, hsl: v.hsl, r0: v.a === TC.station ? TC.recht : 0, r1: v.b === TC.station ? TC.recht : 0 }], 151 + i * 977); });
+/* Technicentre: ligt naast de baan achter de wisselstraat van dit station (scripts/gewest.gd) */
+const TC = { station: "s2", naam: "Technicentre Rutledge" };
 /* aan welke kant van het station komt een baanvak binnen? Een lijn die er doorheen rijdt, gaat aan de ene kant in en de andere uit */
 const kop = (id) => N.ln.every((l) => { const k = l.stops.findIndex((q) => q.s === id); return k < 0 || k === 0 || k === l.stops.length - 1; });
 const buren = (id) => vakken.flatMap((v) => (v.a === id ? [v.b] : v.b === id ? [v.a] : []));

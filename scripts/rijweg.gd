@@ -23,7 +23,6 @@ var log: Array = []           # [wie ("vl", "ik", "sys"), tekst]
 var scherm: Control
 var _vp: SubViewport
 var _groot: TextureRect
-var _dicht: ColorRect
 var _tel := 0.0
 var _straks := Callable()
 var _sein_aan := -1
@@ -74,11 +73,6 @@ func begin(r) -> void:
 		_groot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_groot.visible = false
 		_groot.gui_input.connect(_muis)
-		_dicht = ColorRect.new()
-		_dicht.color = Color(0, 0, 0, 0)
-		_dicht.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_dicht.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rijden.scherm.add_child.call_deferred(_dicht)
 		rijden.scherm.add_child.call_deferred(_groot)
 
 
@@ -338,7 +332,6 @@ func _volgend_deel() -> void:
 	var R: Dictionary = g.rangeer(deel[1] == "tc", sp, spoor_keus) if "tc" in deel else g.rit(deel, sp, spoor_keus if delen.is_empty() else 0)
 	if R.has("rang"):
 		R["rang"]["sp"] = sp if deel[1] == "tc" else spoor_keus
-	_donker()
 	var x0: float = R["haltes"][0]["x"] if R.has("haltes") else 0.0
 	route.nieuwe_rit(R, x0 + af + rijden.kopmaat())
 	rijden.zet_rit(R)
@@ -369,12 +362,6 @@ func _sein(i: int, aan: bool) -> void:
 		return
 	route.stroom.sein(i, aan)
 	_sein_aan = i if aan else -1
-
-
-## Even zwart: de wissels gaan om en de wereld wordt opnieuw opgebouwd.
-func _donker() -> void:
-	if _dicht:
-		_dicht.color.a = 1.0
 
 
 ## De machinist gaat zitten in cabine nr.
@@ -526,8 +513,6 @@ func _process(dt: float) -> void:
 			_straks = Callable()
 			if f.is_valid():
 				f.call()
-	if _dicht and _dicht.color.a > 0.0:
-		_dicht.color.a = maxf(0.0, _dicht.color.a - minf(dt, 0.05) * 1.6)
 	if _groot:
 		var w: Vector2 = get_viewport().get_visible_rect().size
 		var b := minf(w.x * 0.36, w.y * 0.80)
