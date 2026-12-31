@@ -93,6 +93,7 @@ func _ready() -> void:
 	_pan = ap.get_animation("Stroomafnemer_op")
 	for i in _pan.get_track_count():
 		_pan_sporen.append([basis_.get_node(NodePath(_pan.track_get_path(i).get_concatenated_names())), i, _pan.track_get_type(i)])
+	_meet_pan()
 	stroomafnemers(0.0)
 	for n in ["poort_deur", "poort_goed", "poort_fout", "deur_piep", "deur_knop", "koppeling"]:
 		var a := AudioStreamPlayer3D.new()
@@ -175,6 +176,8 @@ func zet(x: float) -> void:
 		_wagen[i + 1] = d
 		_groep[i + 1].transform = d
 		_bak[i + 1][0].transform = naar * d * _nimbus * _bak[i + 1][1]
+	if _tweede:
+		_zet_tweede()
 	if _bokplek:
 		_bokplek.transform = Transform3D.IDENTITY if bezet == 1 else _wagen[8] * Transform3D(Basis(Vector3.UP, PI), Vector3(-maten["lengte"], 0, 0))
 	for q in _stel:
@@ -436,6 +439,7 @@ func perron(d: Dictionary) -> bool:
 
 ## stand 0..1 van de stroomafnemers, uit de animatie van de site.
 func stroomafnemers(a: float) -> void:
+	a *= _pan_hoogst
 	if absf(a - _pan_stand) < 0.002:
 		return
 	_pan_stand = a
@@ -444,6 +448,74 @@ func stroomafnemers(a: float) -> void:
 			s[0].position = _pan.position_track_interpolate(s[1], a * _pan.length)
 		elif s[2] == Animation.TYPE_ROTATION_3D:
 			s[0].quaternion = _pan.rotation_track_interpolate(s[1], a * _pan.length)
+
+
+## Hoe ver mag de stroomafnemer omhoog? Tot het sleepstuk de rijdraad raakt (hij ging er eerst 14 cm doorheen).
+var _pan_hoogst := 1.0
+const RIJDRAAD := 5.65
+func _meet_pan() -> void:
+	var stukken := find_children("*Sleepstuk*", "MeshInstance3D", true, false)
+	var top := func(a: float) -> float:
+		_pan_stand = -1.0
+		_pan_hoogst = 1.0
+		stroomafnemers(a)
+		var h := -INF
+		for mi: MeshInstance3D in stukken:
+			var t := mi.transform
+			var q: Node = mi.get_parent()
+			while q != self:
+				if q is Node3D:
+					t = q.transform * t
+				q = q.get_parent()
+			h = maxf(h, (t * mi.get_aabb()).end.y + RAIL)
+		return h
+	var lo := 0.0
+	var hi := 1.0
+	if stukken.is_empty() or top.call(1.0) < RIJDRAAD - 0.008:
+		_pan_hoogst = 1.0
+		return
+	for i in 14:
+		var m := (lo + hi) * 0.5
+		if top.call(m) > RIJDRAAD - 0.008:
+			hi = m
+		else:
+			lo = m
+	_pan_stand = -1.0
+	_pan_hoogst = lo
+
+
+## Twee stellen: achter dit stel hangt een tweede Nimbus (het lichte model van de andere treinen, dicht en zonder interieur).
+var _tweede: Node3D
+var _tweede_bak: Array = []
+func tweede_stel(aan: bool) -> void:
+	if not aan:
+		if _tweede:
+			_tweede.queue_free()
+			_tweede = null
+		return
+	if _tweede:
+		return
+	var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://modellen/verkeer/maten.json"))["nimbus"]
+	_tweede = load("res://modellen/verkeer/%s.glb" % m["bestand"]).instantiate()
+	_tweede.name = "Tweede_stel"
+	preload("res://scripts/verkeer.gd")._lichter(_tweede)
+	_tweede.top_level = true
+	add_child(_tweede)
+	_tweede_bak.clear()
+	for i in m["bakken"].size():
+		_tweede_bak.append([_tweede.find_child("Bak_%d" % (i + 1), true, false), m["bakken"][i][0], m["bakken"][i][1]])
+	zet(neus)
+
+
+func _zet_tweede() -> void:
+	_tweede.global_transform = Transform3D.IDENTITY
+	for b in _tweede_bak:
+		var xa: float = neus - STEL - 0.7 - b[1]
+		var xb: float = xa - b[2]
+		var a: Vector3 = route.punt(xa, rijden.spoor_y(xa + rijden.bouw_van), RAIL).origin
+		var c: Vector3 = route.punt(xb, rijden.spoor_y(xb + rijden.bouw_van), RAIL).origin
+		var r := (c - a).normalized()
+		b[0].transform = Transform3D(Basis(r, Vector3.UP, r.cross(Vector3.UP).normalized()), a)
 
 
 func _stand(d: Dictionary) -> void:
@@ -554,6 +626,10 @@ func _doorgang(m: float, d: float) -> Variant:
 
 ## Kan je hier niet staan? q = (m, d, h) van je voeten.
 func vast(q: Vector3) -> bool:
+	if _tweede:                  # het stel erachter zit dicht
+		var achter: float = q.x - STEL if voor == 1 else -q.x
+		if achter > 0.3 and achter < STEL + 1.0 and q.z < 3.45 and absf(q.y) < 1.87:
+			return true
 	if q.z > 3.45 or q.x < -0.35 or q.x > maten["lengte"] + 0.35 or absf(q.y) > 1.87:      # tot de perronrand, anders val je in de spleet
 		return false
 	if _doorgang(q.x, q.y) != null:

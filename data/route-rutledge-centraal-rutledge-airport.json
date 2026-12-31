@@ -1,6 +1,6 @@
 {
  "versie": 1,
- "gemaakt": "2026-12-30T21:15:59.424Z",
+ "gemaakt": "2026-12-31T18:52:17.982Z",
  "eenheden": "meter; x langs de route, y links, z omhoog (UE: X=x·100, Y=−y·100, Z=z·100)",
  "lijn": {
   "id": "lmx7kkbm2",
@@ -14337,6 +14337,8 @@
   }
  ],
  "balises": [],
+ "grenzen": [],
+ "spanningsloos": 400,
  "dmi": {
   "url": "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1",
   "start": {

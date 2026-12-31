@@ -1,5 +1,6 @@
 shader_type spatial;
 // Gebouwen: gevel met verdiepingen en ramen, in echte meters; een paar ramen branden al (het is ochtend).
+global uniform float nacht;
 varying vec3 l;
 varying vec3 nl;
 varying float wie;
@@ -25,7 +26,7 @@ void fragment() {
 		ALBEDO = mix(muur, vec3(0.07, 0.09, 0.12), raam);
 		ROUGHNESS = mix(0.9, 0.12, raam);
 		METALLIC = 0.35 * raam;
-		float aan = step(0.9, h1(floor(q) + wie * 91.0));
-		EMISSION = vec3(1.0, 0.72, 0.38) * raam * aan * 0.5 * ver;
+		float aan = step(mix(0.9, 0.55, nacht), h1(floor(q) + wie * 91.0));
+		EMISSION = vec3(1.0, 0.72, 0.38) * raam * mix(aan * ver, mix(0.1, 0.42, nacht), 1.0 - ver) * mix(0.5, 1.3, nacht);
 	}
 }

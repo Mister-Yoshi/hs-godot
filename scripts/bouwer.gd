@@ -235,7 +235,9 @@ func sporen() -> void:
 	var ballast_h := []
 	var bed_h := []
 	for s in R["sporen"]:
-		for st in stukken(s["pts"], 4.0):
+		if s["soort"] == "draad":
+			continue
+		for st in stukken(s["pts"], 4.0 if s["soort"] != "wissel" else 3.0):
 			var h := is_hsl(st[0])
 			var c := cos(st[2])
 			var sn := sin(st[2])
@@ -247,11 +249,14 @@ func sporen() -> void:
 					bed_h.append(blok_t(st[0], st[1] - 2.25, -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
 				continue
 			(ballast_h if h else ballast).append(blok_t(st[0], st[1], -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
+		if s["soort"] == "wissel":
+			continue
 		for st in stukken(s["pts"], 0.6):
 			if is_hsl(st[0]):
 				liggers_h.append(Transform3D(Basis(Vector3.UP, st[2]), p(st[0], st[1], -0.075)))
 				continue
 			liggers.append(blok_t(st[0], st[1], -0.06, st[2], 0.26, 0.16, 2.6))
+	wissels(liggers, liggers_h)
 	veel("Rails", kubus, rails, _mat_shader("rail"))
 	veel("Dwarsliggers", kubus, liggers, mat("ligger", Color(0.36, 0.34, 0.31)), false, 1400.0)
 	veel("Ballast", _vorm("ballast", ballastbed), ballast, _mat_shader("stenen", {"kleur": Color(0.60, 0.56, 0.51), "roest": 0.6}), false)
@@ -259,6 +264,78 @@ func sporen() -> void:
 	veel("Ballast", _vorm("ballast", ballastbed), ballast_h, grijs, false)
 	veel("Ballastbed HSL", _vorm("bed", func(): return ballastbed(4.1, 5.15)), bed_h, grijs, false)
 	veel("Tweeblokdwarsliggers", _vorm("tweeblok", tweeblok), liggers_h, null, false, 1400.0)
+
+
+## Wisselstraten: waar sporen bij elkaar komen liggen lange dwarsliggers onder allebei, met een puntstuk en strijkregels waar de rails
+## kruisen, en een wisselmotor met trekstangen waar ze uit elkaar gaan.
+func wissels(liggers: Array, liggers_h: Array) -> void:
+	var paden := []
+	for s in R["sporen"]:
+		if s["soort"] == "wissel":
+			paden.append([s["pts"], 0])
+	if paden.is_empty():
+		return
+	var van := INF
+	var tot := -INF
+	for a in paden:
+		van = minf(van, a[0][0][0])
+		tot = maxf(tot, a[0][-1][0])
+	var punt := []
+	var strijk := []
+	var motor := []
+	var stang := []
+	var vorig := {}                # paar sporen -> afstand op de vorige ligger
+	var x := ceilf(van / 0.6) * 0.6
+	while x < tot:
+		var rij := []              # [y, helling, nummer]
+		for k in paden.size():
+			var pts: Array = paden[k][0]
+			var j: int = paden[k][1]
+			if x < pts[0][0] or x > pts[-1][0]:
+				continue
+			while j + 2 < pts.size() and pts[j + 1][0] < x:
+				j += 1
+			paden[k][1] = j
+			var h: float = (pts[j + 1][1] - pts[j][1]) / maxf(0.001, pts[j + 1][0] - pts[j][0])
+			rij.append([pts[j][1] + h * (x - pts[j][0]), h, k])
+		rij.sort_custom(func(a, b): return a[0] < b[0])
+		var i := 0
+		while i < rij.size():
+			var e := i
+			while e + 1 < rij.size() and rij[e + 1][0] - rij[e][0] < 2.95:
+				e += 1
+			var y0: float = rij[i][0]
+			var y1: float = rij[e][0]
+			var hel := atan((rij[i][1] + rij[e][1]) * 0.5)
+			if is_hsl(x):
+				liggers_h.append(Transform3D(Basis(Vector3.UP, hel), p(x, (y0 + y1) * 0.5, -0.075)))
+			else:
+				liggers.append(blok_t(x, (y0 + y1) * 0.5, -0.06, hel, 0.26, 0.16, 2.6 + y1 - y0))
+			for a in range(i, e + 1):
+				for b in range(a + 1, e + 1):
+					var d: float = rij[b][0] - rij[a][0]
+					var sl := Vector2i(mini(rij[a][2], rij[b][2]), maxi(rij[a][2], rij[b][2]))
+					if vorig.has(sl):
+						var v: float = vorig[sl]
+						if (v < 1.435) != (d < 1.435):
+							var hm := atan((rij[a][1] + rij[b][1]) * 0.5)
+							punt.append(blok_t(x, rij[a][0] + 0.7175, 0.055, hm, 2.6, 0.17, 0.17))
+							strijk.append(blok_t(x, rij[a][0] - 0.7175 + 0.115, 0.095, atan(rij[a][1]), 4.2, 0.15, 0.045))
+							strijk.append(blok_t(x, rij[b][0] + 0.7175 - 0.115, 0.095, atan(rij[b][1]), 4.2, 0.15, 0.045))
+						if (v < 0.035) != (d < 0.035):
+							var ruim: float = rij[e + 1][0] - y1 if e + 1 < rij.size() else 99.0
+							var my: float = y1 + 1.75 if ruim > 3.9 else y0 - 1.75
+							motor.append(blok_t(x, my, 0.06, hel, 0.85, 0.24, 0.42))
+							for dx in [-0.18, 0.18]:
+								stang.append(blok_t(x + dx, (my + (y0 + y1) * 0.5) * 0.5, 0.03, hel, 0.05, 0.05, absf(my - (y0 + y1) * 0.5) + 1.4))
+					vorig[sl] = d
+			i = e + 1
+		x += 0.6
+	var kubus: Mesh = _vorm("kubus", func(): return BoxMesh.new())
+	veel("Puntstukken", kubus, punt, mat("puntstuk", Color(0.42, 0.40, 0.38), 0.35, 0.8), false, 500.0)
+	veel("Strijkregels", kubus, strijk, mat("puntstuk", Color(0.42, 0.40, 0.38), 0.35, 0.8), false, 400.0)
+	veel("Wisselmotoren", kubus, motor, mat("wisselmotor", Color(0.62, 0.60, 0.52), 0.6, 0.3), true, 500.0)
+	veel("Trekstangen", kubus, stang, mat("trekstang", Color(0.20, 0.19, 0.18), 0.5, 0.6), false, 250.0)
 
 
 func perrons() -> void:
@@ -381,6 +458,9 @@ func seinen_langs() -> void:
 		var vrij_: String = beeld_van(s["groen"]["beeld"], s["groen"]["cijfer"]) if s.has("groen") else beeld_van(s["beeld"], s["cijfer"])
 		var mi := lichtsein(s, "stop" if s["soort"] in ["dep", "spoor"] else vrij_)
 		var vormen := seinvormen()
+		if s.get("bd", false):     # blauw BD: hier houdt het HTC-gebied op
+			los("BD-bak", _vorm("kubus", func(): return BoxMesh.new()), blok_t(s["x"], s["y"], 3.05, 0.0, 0.16, 0.52, 0.86), mat("zwart", Color(0.04, 0.04, 0.05), 0.6))
+			opschrift("BD", s["x"], s["y"], 3.05, -0.09, 0.30, Color(0.35, 0.62, 1.0), false, 900.0)
 		var groen_: Mesh = vormen["Sein_%s%s" % [vrij_, smal]]
 		var rood_: Mesh = vormen["Sein_stop" + smal]
 		vertrekseinen.append({"soort": s["soort"], "halte": s.get("halte", -1), "x": s["xr"], "om": s.get("om", false), "spoor": s.get("spoor", 0), "zet": func(vrij: bool):
@@ -467,6 +547,11 @@ func borden() -> void:
 			los("Grens paal", kubus, blok_t(b["x"] + 0.1, b["y"], 2.3, 0.0, 0.14, 4.6, 0.14), mast)
 			systeembord(b["x"], b["y"], 4.0, b["boven"], false)
 			systeembord(b["x"], b["y"], 2.7, b["onder"], b.get("onderDoorgestreept", true))
+		elif b["soort"] == "radio":
+			los("Radiobord paal", kubus, blok_t(b["x"] + 0.1, b["y"], 1.6, 0.0, 0.1, 3.2, 0.1), mast)
+			plaat("Radiobord", b["x"], b["y"], 2.75, 1.5, 0.95, mat("bordblauw", Color(0.02, 0.10, 0.42), 0.5, 0.0, 0.25))
+			opschrift("GSM-R", b["x"], b["y"], 2.98, -0.03, 0.17, Color.WHITE, false, 260.0)
+			opschrift(String(b["tekst"]), b["x"], b["y"], 2.58, -0.03, 0.25, Color(1.0, 0.79, 0.09), false, 320.0)
 		elif b["soort"] == "spanning":
 			spanningsbord(b["x"], b["y"], b["teken"], b.get("tekst", ""))
 	var geelm := mat("balise", Color(1.0, 0.79, 0.09), 0.6)

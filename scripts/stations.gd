@@ -263,9 +263,17 @@ func klok(plek: Vector3, r: float, kijk: float) -> void:
 		Land.blok(st, plek + uit * voor + b * Vector3(0, (van + tot) * 0.5 * r, 0), Vector3(breed * r, (tot - van) * r, 0.004), b)
 	for i in 12:
 		streep.call(TAU * i / 12.0, 0.78, 0.94, 0.075 if i % 3 == 0 else 0.045, 0.016)
-	streep.call(TAU * (UUR + MINUUT / 60.0) / 12.0, -0.14, 0.56, 0.085, 0.022)
-	streep.call(TAU * MINUUT / 60.0, -0.16, 0.84, 0.06, 0.028)
-	zet("Wijzers", st, mat("wijzers", Color(0.03, 0.03, 0.04), 0.6), Vector3.ZERO, false)
+	var zwart_ := mat("wijzers", Color(0.03, 0.03, 0.04), 0.6)
+	zet("Uurstrepen", st, zwart_, Vector3.ZERO, false)
+	# de wijzers draaien mee met de klok van het spel (scripts/dag.gd)
+	for w in [[true, -0.14, 0.56, 0.085, 0.022, (UUR + MINUUT / 60.0) / 12.0], [false, -0.16, 0.84, 0.06, 0.028, MINUUT / 60.0]]:
+		st = nieuw()
+		Land.blok(st, Vector3(0, (w[1] + w[2]) * 0.5 * r, w[4]), Vector3(w[3] * r, (w[2] - w[1]) * r, 0.004))
+		var mi := zet("Wijzer", st, zwart_, plek, false)
+		mi.set_meta("as", as_)
+		mi.set_meta("uur", w[0])
+		mi.basis = as_ * Basis(Vector3.BACK, -TAU * w[5])
+		mi.add_to_group("wijzer")
 
 
 ## Raam met ronde boog, in het vlak x = 0; wijst naar beide kanten. b breed, h tot de top.

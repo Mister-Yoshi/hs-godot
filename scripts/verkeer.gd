@@ -60,7 +60,7 @@ func _plan(V: Dictionary) -> void:
 			continue
 		var n := int(t["n"])
 		var l: float = _maten[t["mt"]]["lengte"]
-		while n > 1 and l * n > 300.0:      # past niet aan het perron
+		while n > 1 and l * n > 420.0:      # past niet aan het perron
 			n -= 1
 		stukken.sort_custom(func(a, b): return a["t0"] < b["t0"])
 		plan.append({"mt": t["mt"], "n": n, "l": t["l"], "id": plan.size(), "lang": l * n, "stukken": stukken, "van": stukken[0]["t0"], "tot": stukken[-1]["t1"]})
@@ -199,14 +199,8 @@ func _y(s: Dictionary, x: float) -> float:
 	for e in [[s["i"], s["y0"]]] + ([[s["j"], s["y1"]]] if s["soort"] == "vak" else []):
 		var h: Dictionary = R["stations"][e[0]]
 		var rx: float = x - h["x"]
-		var l := Gewest.straat(e[1] - m)
-		if rx < h["voor"] - l or rx > h["na"] + l:
-			continue
-		if rx < h["voor"]:
-			return m + (e[1] - m) * Gewest._ss((rx - h["voor"] + l) / l)
-		if rx > h["na"]:
-			return e[1] + (m - e[1]) * Gewest._ss((rx - h["na"]) / l)
-		return e[1]
+		if rx > h["voor"] - h["l"] and rx < h["na"] + h["l"]:
+			return Gewest.plek_y(h, e[1], m, rx)
 	return m
 
 
@@ -322,6 +316,48 @@ func _lijn(p: Dictionary, s: Dictionary) -> String:
 	return uit
 
 
+## 's Nachts branden de ramen en de koplampen (dag.gd).
+var _donker := 0.0
+func licht(d: float) -> void:
+	_donker = d
+	if _glas:
+		_glas.emission_energy_multiplier = lerpf(0.05, 0.75, d)
+
+
+## Koplampen: alleen in het donker, en niet verder dan je ze ziet.
+func _koplamp(t: Dictionary, neus: float, kop: int) -> void:
+	var aan: bool = _donker > 0.12 and absf(t["x"] - rijden.pos) < 1500.0 and t["n"].visible
+	if not t.has("lamp"):
+		if not aan:
+			return
+		var l := SpotLight3D.new()
+		l.light_color = Color(1.0, 0.95, 0.86)
+		l.spot_range = 130.0
+		l.spot_angle = 14.0
+		l.light_volumetric_fog_energy = 0.3
+		t["n"].add_child(l)
+		t["lamp"] = l
+		var bol := SphereMesh.new()
+		bol.radius = 0.13
+		bol.height = 0.26
+		bol.material = Bouwer._vast(Color.BLACK, 1.0, 0.0)
+		bol.material.emission_enabled = true
+		bol.material.emission = Color(1.0, 0.95, 0.85)
+		bol.material.emission_energy_multiplier = 9.0
+		for y in [-0.75, 0.75]:
+			var b := MeshInstance3D.new()
+			b.mesh = bol
+			b.position = Vector3(y, 0, 0.35)
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			l.add_child(b)
+	var l: SpotLight3D = t["lamp"]
+	l.visible = aan
+	if aan:
+		var q: Transform3D = stroom.punt(neus + kop * 0.5, _y(t["s"], neus), 1.3)
+		l.transform = Transform3D(q.basis * Basis(Vector3.UP, -PI / 2 * kop), q.origin)
+		l.light_energy = 6.0 * _donker
+
+
 func _weg(t: Dictionary) -> void:
 	_slot = _slot.filter(func(q): return not is_same(q[4], t))
 	t["rit"].erase("trein")
@@ -385,7 +421,7 @@ func stap(dt: float) -> void:
 		# ver weg minder vaak neerzetten; wat stilstaat maar één keer
 		if t["stil"] == q.x and t.get("oorsprong") == stroom.O:
 			continue
-		if absf(q.x - rijden.pos) > 1800.0 and (_beeld + t["bak"].size()) % 3 != 0:
+		if t.get("oorsprong") == stroom.O and absf(q.x - rijden.pos) > 1800.0 and (_beeld + t["bak"].size()) % 3 != 0:
 			continue
 		_zet(t)
 		_hoor(t)
@@ -442,7 +478,7 @@ func _jij() -> Array:
 	var ruim: float = maxf(300.0, rijden.v / 3.6 * 50.0)
 	for i in R["stations"].size():
 		for k in [-1, 1]:
-			if _in_straat(i, k, rijden.pos - Gewest.TREIN, rijden.pos + ruim):
+			if _in_straat(i, k, rijden.pos - rijden.lang(), rijden.pos + ruim):
 				uit.append([i, k, Gewest.MAIN[0], R["stations"][i]["y"]])
 	return uit
 
@@ -463,8 +499,12 @@ func _in_straat(i: int, k: int, a: float, b: float) -> bool:
 	return b > x0 and a < x1
 
 
+## Twee treinen tegelijk in een wisselstraat kan alleen als ze elk aan hun eigen kant blijven (zie gewest.gd, maat()).
 static func _kruist(m1: float, y1: float, m2: float, y2: float) -> bool:
-	return m1 == m2 or (m1 - m2) * (y1 - y2) < 0.0 or absf(y1 - y2) < 3.0
+	if m1 == m2:
+		return true
+	var mid := (Gewest.MAIN[0] + Gewest.MAIN[1]) * 0.5
+	return not ((y1 > mid) == (m1 > mid) and (y2 > mid) == (m2 > mid)) or absf(y1 - y2) < 3.0
 
 
 ## Staat of komt er al een trein op dit spoor?
@@ -558,6 +598,7 @@ func _zet(t: Dictionary) -> void:
 		var r := (c - a).normalized()             # de bak loopt van zijn voorkant (0) naar +x achteruit
 		b[0].transform = Transform3D(Basis(r, Vector3.UP, r.cross(Vector3.UP).normalized()), a)
 	t["n"].position = Vector3.ZERO
+	_koplamp(t, neus, kop)
 	t["stil"] = t["x"] if t["v"] == 0.0 else INF
 	t["oorsprong"] = stroom.O
 

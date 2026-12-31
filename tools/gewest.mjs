@@ -33,8 +33,8 @@ const stations = S.filter((s) => buren(s.id).length).map((s) => { const B = bure
 const heel = JSON.parse(JSON.stringify(N)), weg = new Set(vakken.map((v) => key(v.a, v.b))); H.use(Object.assign({}, heel, { sp: heel.sp.filter((g) => weg.has(key(g.a, g.b))) }));
 const routes = {}; stations.forEach((a) => stations.forEach((b) => { if (a.id === b.id) return; const r = H.route(a.id, b.id); if (r && r.path.every((x) => IN.has(x))) routes[a.id + ">" + b.id] = r.path; }));
 /* seinbeelden van de DMI (HTC) bij elke snelheid die voorkomt */
-const cab = {}; [80, 100, 160, ...vakken.map((v) => v.v)].forEach((v) => { const c = DMI.cabFor(Math.min(v, 450)); cab[v] = { beeld: c.c, cijfer: c.t }; });
-fs.writeFileSync(UIT, JSON.stringify({ versie: 1, gemaakt: new Date().toISOString(), gewest: GW, begin: { station: "s2", spoor: 8 }, dmiUrl: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", spanningsloos: DMI.spanningsloos, stations, vakken, routes, cab }));
+const cab = {}; [80, 100, DMI.htcv, 160, ...vakken.map((v) => v.v)].forEach((v) => { const c = DMI.cabFor(Math.min(v, 450)); cab[v] = { beeld: c.c, cijfer: c.t }; });
+fs.writeFileSync(UIT, JSON.stringify({ versie: 1, gemaakt: new Date().toISOString(), gewest: GW, begin: { station: "s2", spoor: 8 }, dmiUrl: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", spanningsloos: DMI.spanningsloos, hslz: DMI.hslz, htcv: DMI.htcv, stations, vakken, routes, cab }));
 console.log("✓ " + UIT + ": " + stations.length + " stations, " + vakken.length + " baanvakken, " + Math.round(vakken.reduce((q, v) => q + v.len, 0) / 1000) + " km, " + Object.keys(routes).length + " routes");
 /* verkeer: alle treinen van HS Net op één dag die door het gewest rijden (HS.net.trips), met hun sporen en tijden (minuten na middernacht).
    Knoop: [station, aankomst, vertrek, spoor]; spoor 0 = rijdt door. Waar een trein het gewest in- of uitgaat staat null. */

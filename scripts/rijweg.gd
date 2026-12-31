@@ -28,6 +28,7 @@ var _tel := 0.0
 var _straks := Callable()
 var _sein_aan := -1
 var verkeer: Node3D          # de andere treinen (scripts/verkeer.gd)
+var dag                       # zon, lucht en lampen (scripts/dag.gd)
 var klok := 27720.0           # 07:42, daarna loopt de tijd gewoon door
 var _treinen := {}
 var _stop := ""               # hoe netjes je stopte, voor de volgende melding
@@ -47,6 +48,10 @@ func begin(r) -> void:
 	if FileAccess.file_exists(pad):
 		_treinen = JSON.parse_string(FileAccess.get_file_as_string(pad))
 	_verkeer()
+	dag = preload("res://scripts/dag.gd").new()
+	dag.name = "Dag"
+	add_child(dag)
+	dag.begin(self)
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(800, 600)
 	_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -116,6 +121,20 @@ func _verkeer() -> void:
 	route.add_child(verkeer)
 	verkeer.begin(rijden, route.R, _treinen, klok)
 	route.stroom.wereld.verkeer = verkeer
+	if dag:
+		verkeer.licht(dag.donker)
+
+
+## Seconden na middernacht; na middernacht telt hij tot 3 uur door (dan is de dienstregeling van die dag klaar).
+func nu() -> float:
+	return verkeer.klok if verkeer else klok
+
+
+func zet_klok(t: float) -> void:
+	klok = t + 86400.0 if t < 10800.0 else t
+	if verkeer:
+		verkeer.klok = klok
+	_verkeer()
 
 
 ## Je springt vooruit: dan is het ook later.
@@ -126,7 +145,7 @@ func verstreken(m: float) -> void:
 
 
 func tijd() -> String:
-	var t := int(verkeer.klok if verkeer else klok) % 86400
+	var t := int(nu()) % 86400
 	return "%02d:%02d" % [t / 3600, t / 60 % 60]
 
 
@@ -194,18 +213,18 @@ func _volgend_deel() -> void:
 		return
 	var deel: Array = delen.pop_front()
 	var nieuw := _voor(deel)
-	var af: float = rijden.pos - float(rijden.haltes[_hier()]["x"])   # zoveel naast het stopbord staan we
+	var af: float = rijden.pos - float(rijden.haltes[_hier()]["x"]) - rijden.kopmaat()   # zoveel naast het stopbord staan we
 	var om: bool = nieuw != trein.voor
 	if om:
 		af = -af
 	trein.voor = nieuw
 	var R: Dictionary = g.rit(deel, sp)
 	_donker()
-	route.nieuwe_rit(R, af)
+	route.nieuwe_rit(R, af + rijden.kopmaat())
 	rijden.zet_rit(R)
-	rijden.pos = af
 	rijden.vanaf = af
-	rijden.zet_trein(af)
+	rijden.pos = af + rijden.kopmaat()
+	rijden.zet_trein(rijden.pos)
 	_verkeer()
 	_sein(0, vrij())
 	rijden.hendel = 0
@@ -261,10 +280,11 @@ func rijdt() -> void:
 		return
 	var i: int = rijden.halte - 1
 	var weg: float = rijden.pos - rijden.haltes[i]["x"]
-	if _sein_aan == i and weg > 320.0:
+	if _sein_aan == i and weg > 130.0 + rijden.lang():
 		_sein(i, false)
-	# radiowissel: 600 m na het station begint het gebied van de andere verkeersleiding
-	var hoort: String = "HSL" if rijden.rit["legs"][i]["hsl"] else String(g.D["gewest"])
+	# radiowissel: bij het GSM-R-bord, 1 km voor de grens met de HSL, begint het gebied van de andere verkeersleiding
+	var stuk: Dictionary = rijden.rit["legs"][i]
+	var hoort: String = "HSL" if stuk["z"] > 0.0 and weg > stuk["z"] - 1000.0 and weg < stuk["len"] - stuk["z"] - 1000.0 else String(g.D["gewest"])
 	if weg > 600.0 and rijden.stopbord - rijden.pos > 300.0 and hoort != radio_moet:
 		radio_moet = hoort
 		if hoort != radio:
@@ -298,7 +318,7 @@ func aangekomen(af: float) -> void:
 	rijden.stuur({"hs3d": "lv", "lv": 0.0})
 	if rijden.halte < rijden.haltes.size() - 1:
 		rijden._naar_halte(rijden.halte + 1)
-		rijden.vanaf = rijden.pos
+		rijden.vanaf = rijden.pos - rijden.kopmaat()
 		rijden.begin_bij = 0.0
 		rijden.fase = rijden.Fase.INSTAPPEN
 		log.clear()
@@ -310,8 +330,8 @@ func aangekomen(af: float) -> void:
 	elif not delen.is_empty():
 		wacht_kop = true
 		log.clear()
-		zeg("vl", "%s, hier kopmaken voor %s. Loop naar de andere cabine, je rijweg ligt dan klaar." % [TREIN, naam(doel)])
-		rijden.zeg(stop + " Kopmaken: E = opstaan, loop door de trein naar de andere cabine")
+		zeg("vl", "%s, hier kopmaken voor %s. %s, je rijweg ligt dan klaar." % [TREIN, naam(doel), "Ga naar de andere kop (Enter)" if rijden.dubbel else "Loop naar de andere cabine"])
+		rijden.zeg(stop + " Kopmaken: %s" % ("Enter = over het perron naar de andere kop" if rijden.dubbel else "E = opstaan, loop door de trein naar de andere cabine"))
 	else:
 		actief = false
 		log.clear()
@@ -327,7 +347,13 @@ func toets(k: int) -> bool:
 	if k == KEY_T:
 		toon(not open())
 		return true
+	if k == KEY_Z:
+		rijden.zeg(dag.spring(Input.is_key_pressed(KEY_SHIFT)) if rijden.v < 0.5 else "De klok verzetten kan alleen bij stilstand")
+		return true
 	var enter := k in [KEY_ENTER, KEY_KP_ENTER]
+	if enter and wacht_kop and rijden.dubbel and not open():      # door twee stellen kun je niet lopen: je gaat over het perron
+		neem_plaats(_voor(delen[0]))
+		return true
 	if open():
 		if enter:
 			scherm.enter()
@@ -379,4 +405,6 @@ func _process(dt: float) -> void:
 		_groot.position = Vector2(w.x - b - 16.0, w.y - b * 0.75 - 16.0)
 		if rijden.te_voet and _groot.visible:
 			_groot.visible = false
+	if nu() > 97200.0:            # 3 uur 's nachts: een nieuwe dag
+		zet_klok(nu() - 86400.0 + 1.0 if nu() > 97200.0 + 3600.0 else 10801.0)
 	scherm.tik(dt)

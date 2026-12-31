@@ -38,6 +38,8 @@ func bouw(naar: Node3D, route: Dictionary) -> void:
 
 	var sporen := []
 	for s in R["sporen"]:
+		if s.get("kaal", false):   # spoor van een wissel: de draden staan er apart bij
+			continue
 		var a := PackedVector2Array()
 		for q in s["pts"]:
 			a.append(Vector2(q[0], q[1]))
@@ -242,7 +244,7 @@ func arm_mesh(ontwerp: String) -> ArrayMesh:
 	var z := -1.75
 	var kabel := H + 1.3
 	var st := nieuw()
-	staaf(st, Vector3(0, ONDER + 0.1, z), Vector3(0, H - 0.15, z), 0.10)
+	staaf(st, Vector3(0, ONDER + 0.1, z), Vector3(0, H + 0.26, z), 0.10)      # blijft boven elke stroomafnemer, ook van het spoor ernaast
 	staaf(st, Vector3(0, kabel - 0.02, z + 0.50), Vector3(0, kabel - 0.02, 0.18), 0.055)      # bovenbuis
 	staaf(st, Vector3(0, H + 0.38, z + 0.50), Vector3(0, kabel - 0.05, -0.25), 0.05)       # schoor
 	staaf(st, Vector3(0, H + 0.38, z + 0.50), Vector3(0, H + 0.38, 0.10), 0.04)            # zijhouderbuis
@@ -391,18 +393,21 @@ func draden(sporen: Array, rij_c: Array) -> void:
 						lijst.append(draad(iso + Vector3(0, 0, d), los_ + Vector3(0, 0, d), w[2]))
 				x1 = c
 				l = x1 - x0
-			var delen := 6 if bocht and not bocht.recht else 1
+			# in een wisselstraat volgt de draad het spoor, zodat hij altijd boven het midden van de stroomafnemer blijft
+			var delen := 6 if (bocht and not bocht.recht) or a.size() > 2 else 1
+			var zy := func(f: float) -> float:
+				return spoor_y(a, lerpf(x0, x1, f)) + lerpf(zz, -zz, f)
 			for d in ([0.0] if es.get(x0, es.get(x1, "3")) == "25" else [-0.03, 0.03]):
 				for k in delen:
 					var f0 := float(k) / delen
 					var f1 := float(k + 1) / delen
-					lijst.append(draad(Vector3(lerpf(x0, x1, f0), H, -lerpf(y0, y1, f0) + d), Vector3(lerpf(x0, x1, f1), H, -lerpf(y0, y1, f1) + d), 0.016))
+					lijst.append(draad(Vector3(lerpf(x0, x1, f0), H, -zy.call(f0) + d), Vector3(lerpf(x0, x1, f1), H, -zy.call(f1) + d), 0.016))
 			var zeeg := 0.95 * pow(l / 60.0, 2.0)
 			var n := maxi(1, ceili(l / 7.5))
 			var vorig := Vector3(x0, H + 1.3, -y0)
 			for k in range(1, n + 1):
 				var t := float(k) / n
-				var q := Vector3(lerpf(x0, x1, t), H + 1.3 - zeeg * 4.0 * t * (1.0 - t), -lerpf(y0, y1, t))
+				var q := Vector3(lerpf(x0, x1, t), H + 1.3 - zeeg * 4.0 * t * (1.0 - t), -zy.call(t))
 				lijst.append(draad(vorig, q, 0.018))
 				if k < n:
 					hangers.append(draad(Vector3(q.x, H, q.z), q, 0.009))

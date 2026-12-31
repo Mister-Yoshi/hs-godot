@@ -53,6 +53,11 @@ var _hint := ""
 var _pan := -1.0
 var naar := ""  # met spoor
 var trein_lengte := 202.0
+var dubbel := false          # twee stellen gekoppeld (U)
+var beeld_dmi: ImageTexture  # het beeld van de echte DMI, voor het scherm in de cabine
+var _plaat_taak := -1
+var _plaat: Image
+var _plaat_tijd := -10.0
 var spoor: Array[Vector2] = []
 var start_bericht := {}
 var webview: Control
@@ -135,7 +140,9 @@ func _plaats() -> void:
 		var d: Rect2 = cabine.dmi_vak()
 		if d.has_area():
 			vak = Rect2(d.position.round(), d.size.round())
-	if te_voet:
+	if op_scherm() and (in_dashboard or te_voet):
+		vak = Rect2(vp - Vector2(4, 3), Vector2(4, 3))   # het beeld staat op het scherm in de cabine; de pagina zelf draait door in een hoekje
+	elif te_voet:
 		vak.position = Vector2(-6000, -6000)   # te voet geen DMI in beeld
 	if vak == _vak:
 		return
@@ -144,6 +151,35 @@ func _plaats() -> void:
 	webview.position = vak.position
 	if webview.is_inside_tree() and webview.has_method("resize"):
 		webview.call("resize")
+
+
+## Een beeld van de DMI (jpeg). Uitpakken gebeurt op een andere rekenkern; loopt dat achter, dan slaan we er een over.
+func _nieuw_beeld(d: String) -> void:
+	_plaat_tijd = Time.get_ticks_msec() / 1000.0
+	if _plaat_taak >= 0:
+		if not WorkerThreadPool.is_task_completed(_plaat_taak):
+			return
+		WorkerThreadPool.wait_for_task_completion(_plaat_taak)
+		_plaat_taak = -1
+		if _plaat and not _plaat.is_empty():
+			if beeld_dmi and Vector2i(beeld_dmi.get_size()) == _plaat.get_size():
+				beeld_dmi.update(_plaat)
+			else:
+				beeld_dmi = ImageTexture.create_from_image(_plaat)
+	_plaat_taak = WorkerThreadPool.add_task(func():
+		var im := Image.new()
+		if im.load_jpg_from_buffer(Marshalls.base64_to_raw(d.get_slice(",", 1))) == OK:
+			_plaat = im)
+
+
+## Komt het beeld van de DMI binnen? Dan staat het echt op het scherm in de cabine.
+func op_scherm() -> bool:
+	return beeld_dmi != null and Time.get_ticks_msec() / 1000.0 - _plaat_tijd < 2.0
+
+
+func _exit_tree() -> void:
+	if _plaat_taak >= 0:
+		WorkerThreadPool.wait_for_task_completion(_plaat_taak)
 
 
 func zeg(t: String) -> void:
@@ -184,16 +220,45 @@ func lees_route() -> bool:
 ## De volgende stop is halte nummer i.
 func _naar_halte(i: int) -> void:
 	halte = i
-	stopbord = float(haltes[i]["x"])
+	stopbord = float(haltes[i]["x"]) + kopmaat()
 	van = String(haltes[i - 1]["naam"])
 	naar = "%s, spoor %d" % [haltes[i]["naam"], int(haltes[i]["sp"])]
+
+
+## Met twee stellen staat het midden van de trein nog steeds midden op het perron: de neus stopt dan 101 m verder.
+func kopmaat() -> float:
+	return 101.0 if dubbel else 0.0
+
+
+func lang() -> float:
+	return trein_lengte * (2.0 if dubbel else 1.0)
+
+
+## Tweede stel eraan of eraf (U), alleen bij stilstand aan een perron.
+func koppel_stel() -> bool:
+	if not rijweg or v >= 0.5 or fase in [Fase.DEUREN, Fase.RIJDEN] or absf(pos - kopmaat() - haltes[rijweg._hier()]["x"]) > 60.0:
+		zeg("Een tweede stel aan- of afkoppelen kan alleen bij stilstand aan een perron")
+		return false
+	pos -= kopmaat()
+	dubbel = not dubbel
+	pos += kopmaat()
+	stopbord = float(haltes[halte]["x"]) + kopmaat()
+	trein.tweede_stel(dubbel)
+	if trein.route:
+		trein.route.lang = lang()
+	rijweg._donker()
+	zet_trein(pos)
+	if klaar and rijweg.vrij() and fase == Fase.INSTAPPEN:
+		start()
+	zeg("Twee Nimbus-stellen gekoppeld: 404 m, 1016 zitplaatsen. U = weer afkoppelen" if dubbel else "Tweede stel afgekoppeld")
+	return true
 
 
 ## Het startbericht voor de DMI: vanaf het laatste station tot het eind van de rit, met de wissels van dat stuk.
 func _bericht() -> Dictionary:
 	if rijweg:
 		var g: Dictionary = rit["legs"][halte - 1]
-		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"], "lang": taal}
+		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"].map(func(z): return {"a": z["a"] - kopmaat(), "b": z["b"] + kopmaat(), "v": z["v"]}), "lang": taal}
 		if begin_bij > 0.5:
 			b["at"] = begin_bij
 		return b
@@ -207,16 +272,20 @@ func _bericht() -> Dictionary:
 
 
 ## Verder vanaf een plek vlak voor de volgende halte (alleen bij stilstand).
-const SPRONG := 4500.0
+## Bij de HSL verder: dan rijd je ook over de grens met de spanningssluis.
+func sprong() -> float:
+	return 7500.0 if rijweg and rit["legs"][halte - 1]["hsl"] else 4500.0
+
+
 func spring() -> bool:
-	if (haltes.size() < 3 and not rijweg) or (rijweg and not rijweg.vrij()) or not klaar or v >= 0.5 or stopbord - pos < SPRONG + 1500.0 or fase == Fase.DEUREN or fase == Fase.LADEN:
+	if (haltes.size() < 3 and not rijweg) or (rijweg and not rijweg.vrij()) or not klaar or v >= 0.5 or stopbord - pos < sprong() + 1500.0 or fase == Fase.DEUREN or fase == Fase.LADEN:
 		return false
 	vanaf = float(haltes[halte - 1]["x"])
-	begin_bij = stopbord - SPRONG - vanaf
-	var over := vanaf + begin_bij - pos
+	begin_bij = stopbord - kopmaat() - sprong() - vanaf
+	var over := vanaf + kopmaat() + begin_bij - pos
 	start()
 	if rijweg:
-		pos = vanaf + begin_bij
+		pos = vanaf + kopmaat() + begin_bij
 		zet_trein(pos)
 		rijweg.verstreken(over)
 	return true
@@ -286,7 +355,7 @@ func vanaf_halte() -> void:
 
 
 func _spring_uitleg() -> String:
-	return " · J = spring naar vlak voor %s" % haltes[halte]["naam"] if (haltes.size() > 2 or rijweg) and stopbord - pos > SPRONG + 1500.0 else ""
+	return " · J = spring naar vlak voor %s" % haltes[halte]["naam"] if (haltes.size() > 2 or rijweg) and stopbord - pos > sprong() + 1500.0 else ""
 
 
 func vertrek() -> void:
@@ -318,7 +387,10 @@ func bericht(json: String) -> void:
 	if typeof(m) != TYPE_DICTIONARY:
 		return
 	match String(m.get("hs3d", "")):
+		"beeld":
+			_nieuw_beeld(String(m.get("d", "")))
 		"ready":
+			stuur({"hs3d": "beeld", "fps": 15})
 			# de DMI meldt zelf ready zodra HS Net echt geladen is (niet zelf vragen: dan kan HS Net nog leeg zijn)
 			if not klaar or fase == Fase.LADEN:
 				klaar = true
@@ -351,7 +423,7 @@ func bericht(json: String) -> void:
 			if stops.size() and haltes.size() == 2:
 				stopbord = float(stops[-1]["pos"])
 			fase = Fase.INSTAPPEN
-			pos = vanaf + begin_bij
+			pos = vanaf + kopmaat() + begin_bij
 			zet_trein(pos)
 			if rijweg:
 				rijweg.klaar_voor_vertrek()
@@ -362,7 +434,7 @@ func bericht(json: String) -> void:
 			else:
 				zeg("Instappen in %s. Enter = Vertrek" % van + _spring_uitleg())
 		"st":
-			pos = vanaf + float(m.get("pos", 0.0))
+			pos = vanaf + kopmaat() + float(m.get("pos", 0.0))
 			v = float(m.get("v", 0.0))
 			pp = float(m.get("pp", 0.0))
 			niveau = String(m.get("lvl", ""))
@@ -444,6 +516,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		KEY_K:
 			var uit: String = trein.koppel(trein.bezet)
 			zeg({"open": "Boegdeuren open, koppeling gaat uit. C = van buiten kijken, K = weer in", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Koppelen kan alleen bij stilstand"}[uit])
+		KEY_U:
+			koppel_stel()
 		KEY_V:
 			in_dashboard = not in_dashboard
 			_plaats()

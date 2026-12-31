@@ -9,6 +9,7 @@ var _dmi: MeshInstance3D         # van de bezette cabine
 var _maat := Vector2(0.36, 0.27)
 var _cab := {}                   # 1 en 8: {dmi, hendel, lamp, tekst, gsmr}
 var _zwart: StandardMaterial3D
+var _scherm: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -63,13 +64,40 @@ func _maak(nr: int) -> Dictionary:
 
 ## Het GSM-R-scherm (gsmr.gd) op de lessenaars laten zien.
 func gsmr_beeld(tex: Texture2D) -> void:
+	var m := _beeldmat(tex)
+	for nr in _cab:
+		_cab[nr]["gsmr"].material_override = m
+
+
+static func _beeldmat(tex: Texture2D) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_texture = tex
 	m.uv1_scale = Vector3(1, -1, 1)          # het model telt de hoogte van een plaatje andersom
 	m.uv1_offset = Vector3(0, 1, 0)
-	for nr in _cab:
-		_cab[nr]["gsmr"].material_override = m
+	return m
+
+
+## Met de muis op het DMI-scherm tikken, net als op een aanraakscherm: de plek gaat naar de echte DMI.
+func tik(muis: Vector2) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam != bok or not _dmi or not rijden.op_scherm():
+		return false
+	var t := _dmi.global_transform.affine_inverse()
+	var a := t * cam.project_ray_origin(muis)
+	var r := t.basis * cam.project_ray_normal(muis)
+	if absf(r.z) < 0.0001 or -a.z / r.z < 0.0:
+		return false
+	var q := a + r * (-a.z / r.z)
+	if absf(q.x) > _maat.x * 0.5 or absf(q.y) > _maat.y * 0.5:
+		return false
+	rijden.stuur({"hs3d": "tik", "x": q.x / _maat.x + 0.5, "y": 0.5 - q.y / _maat.y})
+	return true
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		tik(e.position)
 
 
 ## Waar het DMI-scherm in beeld staat (pixels), of een leeg vak als je er niet recht op kijkt.
@@ -96,7 +124,8 @@ func dmi_vak() -> Rect2:
 func _process(dt: float) -> void:
 	if not rijden:
 		return
-	var hier: Dictionary = _cab[get_parent().bezet]
+	var trein := get_parent()
+	var hier: Dictionary = _cab[trein.bezet]
 	_dmi = hier["dmi"]
 	for nr in _cab:
 		_cab[nr]["tekst"].visible = nr == get_parent().bezet
@@ -105,11 +134,16 @@ func _process(dt: float) -> void:
 	var _tekst: Label3D = hier["tekst"]
 	# naar voren = gas, naar je toe = remmen
 	_hendel.rotation = Vector3(0, lerp_angle(_hendel.rotation.y, -rijden.hendel * 0.0045, minf(1.0, dt * 12.0)), 0)
-	if rijden.webview and not _dmi.material_override:
-		_dmi.material_override = _zwart      # de echte DMI ligt eroverheen, het plaatje mag weg
+	# de echte DMI: zijn beeld staat op het scherm; komt er geen beeld, dan ligt de webview eroverheen
+	if rijden.beeld_dmi:
+		if not _scherm:
+			_scherm = _beeldmat(rijden.beeld_dmi)
+		_scherm.albedo_texture = rijden.beeld_dmi
+	if rijden.webview or _scherm:
+		for nr in _cab:
+			_cab[nr]["dmi"].material_override = _scherm if _scherm and rijden.op_scherm() and nr == trein.bezet else _zwart
 	var aan: bool = rijden.ack and fmod(Time.get_ticks_msec() / 500.0, 2.0) < 1.0
 	_lamp.emission_enabled = aan
-	var trein := get_parent()
 	var kracht := "nul"
 	if rijden.hendel > 0:
 		kracht = "tractie %d%%" % rijden.hendel

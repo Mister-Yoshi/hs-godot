@@ -322,7 +322,7 @@ func _sporen(a: float, b: float, nul: float) -> Array:
 			if q[0] >= a and q[0] <= b:
 				nw.append([q[0] - nul, q[1]])
 		if nw.size() > 1:
-			uit.append({"id": s["id"], "soort": s["soort"], "pts": nw})
+			uit.append({"id": s["id"], "soort": s["soort"], "kaal": s.get("kaal", false), "pts": nw})
 	return uit
 
 

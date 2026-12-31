@@ -46,7 +46,7 @@ func _initialize():
 	ok(absf(som - Rl["lengte"]) < 3.0 and knik < 1.0 / 1850.0, "baan naar Lincolndam: %.1f km, kleinste straal %.0f m" % [som / 1000.0, 1.0 / knik])
 	# ---- begin: nog geen rijweg
 	ok(w.plaats == "s2" and w.sp == 8 and not w.vrij() and t.position.length() < 0.2, "begin in Rutledge Centraal op spoor 8, zonder rijweg")
-	r.bericht('{"hs3d":"ready"}'); ok(r.verstuurd.is_empty() and r.melding.text.contains("T = GSM-R"), "de DMI wacht: " + r.melding.text)
+	r.bericht('{"hs3d":"ready"}'); ok(not r.verstuurd.any(func(q): return q.contains("\"start\"")) and r.melding.text.contains("T = GSM-R"), "de DMI wacht: " + r.melding.text)
 	toets(r, KEY_ENTER); ok(r.fase == r.Fase.INSTAPPEN and r.melding.text.contains("rood"), "zonder rijweg niet vertrekken: " + r.melding.text)
 	var seinen := func(): var u := []; for d in ro.stroom.stukken.values(): u.append_array(d["seinen"]); return u
 	ok(seinen.call().size() >= 1, "er staat een vertreksein")
@@ -66,9 +66,9 @@ func _initialize():
 	# ---- Airport: vanzelf door, de HSL op, radiowissel
 	st.call(14675.49 - 4.0, 0.0, 0)
 	ok(w.plaats == "qmx50o550" and r.halte == 2 and w.vrij() and w.log[-1][1].contains("Adlersbrunn Centraal"), "Rutledge Airport: " + w.log[-1][1])
-	m = laatste_start.call(); ok(m["from"] == "qmx50o550" and m["to"] == "s7" and m["lim"][0]["v"] == 160, "de DMI krijgt de HSL als volgend stuk, wissels 160")
+	m = laatste_start.call(); ok(m["from"] == "qmx50o550" and m["to"] == "s7" and m["lim"][0]["v"] == 80, "de DMI krijgt de HSL als volgend stuk, wissels van het station 80")
 	ro.stroom._ruim(); ro.stroom.meteen(); r.bericht('{"hs3d":"route","stops":[]}'); toets(r, KEY_ENTER); r._process(2.6)
-	st.call(700.0, 180.0); ok(absf(r.pos - 15371.49) < 0.1 and w.radio == "Rutledge" and w.radio_moet == "HSL" and r.melding.text.contains("RADIOWISSEL"), "HSL op: " + r.melding.text)
+	st.call(2900.0, 130.0); ok(w.radio_moet == "Rutledge", "bij het station nog Rutledge"); st.call(3100.0, 130.0); ok(absf(r.pos - 17771.49) < 0.1 and w.radio == "Rutledge" and w.radio_moet == "HSL" and r.melding.text.contains("RADIOWISSEL"), "HSL op: " + r.melding.text)
 	toets(r, KEY_T); toets(r, KEY_ENTER); antwoord.call(); ok(w.radio == "HSL" and w.log[-1][1].contains("Welkom op de HSL"), w.log[-1][1]); toets(r, KEY_T)
 	st.call(20000.0, 450.0); ro.stroom._ruim(); ro.stroom.meteen(); var soort := {}
 	for d in ro.stroom.stukken.values():
@@ -76,10 +76,10 @@ func _initialize():
 	ok(soort.has("HSL-masten") and soort.has("Ballastbed HSL"), "HSL-masten en HSL-spoor gebouwd")
 	var W = ro.stroom.wereld; var hoog := 0.0; for x in range(34000, 38000, 50): hoog = maxf(hoog, absf(W.hoogte(float(x), 14.0) + 0.36))
 	ok(hoog > 1.0, "ingravingen en dijken langs de HSL (tot %.1f m)" % hoog)
+	st.call(39700.0, 140.0); ok(w.radio_moet == "Rutledge" and not w.vrij(), "HSL af: weer een radiowissel, 1 km voor de grens"); w.wissel_radio(); antwoord.call()
 	st.call(44610.0 - 3.0, 0.0, 0); ok(w.plaats == "s7" and w.vrij(), "Adlersbrunn Centraal"); ro.stroom._ruim(); ro.stroom.meteen(); r.bericht('{"hs3d":"route","stops":[]}'); toets(r, KEY_ENTER); r._process(2.6)
-	st.call(900.0, 100.0); ok(w.radio_moet == "Rutledge" and not w.vrij(), "HSL af: weer een radiowissel")
 	st.call(r.stopbord - r.vanaf, 0.0, 0); ok(w.plaats == "s25" and not w.actief and r.fase == r.Fase.AANGEKOMEN, "bestemming bereikt: " + w.log[-1][1])
-	ok(not w.vraag("s2"), "zonder radiowissel geen nieuwe rijweg"); w.wissel_radio(); antwoord.call()
+	w.radio = "HSL"; ok(not w.vraag("s2"), "op het verkeerde GSM-R-kanaal geen nieuwe rijweg"); w.wissel_radio(); antwoord.call()
 	# ---- terug naar Rutledge Centraal: kopmaken
 	ro.stroom._ruim(); ro.stroom.meteen(); t.stap(0.1)
 	var deur0 = t.deuren.filter(func(d): return d["vrij"]).size()

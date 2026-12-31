@@ -33,6 +33,7 @@ const Gewest := preload("res://scripts/gewest.gd")
 var R: Dictionary = {}
 var stroom: Stroom           # lange rit met bochten : bouwt de wereld onderweg
 var gewest                   # heel gewest (gewest-….json): scripts/gewest.gd
+var lang := 202.0           # lengte van jouw trein (404 met twee stellen)
 var wereld                   # vloeren en obstakels, voor wie uitstapt (scripts/lopen.gd)
 
 
@@ -70,7 +71,7 @@ func volg(x: float) -> void:
 	if stroom:
 		stroom.volg(x)
 		if gewest:
-			stroom.bezet(x, 202.0)
+			stroom.bezet(x, lang)
 
 
 ## Alleen het eerste stuk van de route bouwen (bouw_tot): alles wat verder ligt gaat uit de lijsten.
