@@ -164,7 +164,7 @@ func loop(dt: float, wil: Vector2, rennen: bool, spring: bool) -> void:
 	for as_ in 2:     # per richting apart: dan glijd je langs een muur
 		var n := plek
 		n[as_] += _snel[as_] * dt
-		if w.vast(n.x, n.y, n.z) or _trein(n.x, n.y, n.z):
+		if w.vast(n.x, n.y, n.z) or _trein(n.x, n.y, n.z) or w.mensen.any(func(q): return q.raak(Vector2(plek.x, plek.y), Vector2(n.x, n.y), plek.z)):
 			# zit je al ergens in, dan mag je er wel uit
 			if not (w.vast(plek.x, plek.y, plek.z) or _trein(plek.x, plek.y, plek.z)):
 				_snel[as_] = 0.0
@@ -279,6 +279,7 @@ func _toon_hand(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	route.wereld.speler = Vector2(plek.x, plek.y) if te_voet else Vector2(1e6, 0)
 	for q in route.wereld.poortjes:
 		q.stap(dt, plek if te_voet else Vector3(1e6, 0, 0))
 	if not te_voet:

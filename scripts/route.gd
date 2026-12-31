@@ -19,6 +19,8 @@ extends Node3D
 ## `bouw_van` wordt x = 0 in Godot; er wordt ook 1,5 km ervoor gebouwd, zodat je achterom kunt kijken.
 @export var bouw_van := 0.0
 @export var bouw_tot := 0.0
+## Hoeveel reizigers op de stations: 1 = gewone ochtend, 0 = niemand (scheelt rekenwerk).
+@export_range(0.0, 2.0, 0.1) var drukte := 1.0
 
 const Landschap := preload("res://scripts/landschap.gd")
 const Wereld := preload("res://scripts/wereld.gd")
@@ -432,6 +434,7 @@ func bouw() -> void:
 	wereld.land = land
 	var st_ := Stations.new()
 	st_.wereld = wereld
+	st_.drukte = drukte
 	st_.bouw($Gebouwd, R, bouw_van)
 	land.vrij = st_.vrij
 	land.stad_grootte = clampf(float(R["van"]["n"]) / 16.0, 0.0, 1.0)

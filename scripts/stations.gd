@@ -7,6 +7,7 @@ extends RefCounted
 ## Borden (borden/) zijn echte beelden van de site, gemaakt met tools/borden.mjs: naambord uit HS-Diensten, perronbord uit HS Reisinformatie.
 
 const Land := preload("res://scripts/landschap.gd")
+const Reizigers := preload("res://scripts/reizigers.gd")
 const Poortjes := preload("res://scripts/poortjes.gd")
 const Bov := preload("res://scripts/bovenleiding.gd")
 const STOOTJUK := 4.4       # stootjukken, meter vanaf het begin van het perron
@@ -16,6 +17,8 @@ const MINUUT := 42
 var wereld                   # wereld.gd: vloeren en obstakels voor wie uitstapt
 var ouder: Node3D
 var vrij: Array = []         # [x0, x1, y0, y1] van gebouwen, voor landschap.gd
+var drukte := 1.0             # hoeveel reizigers (0 = niemand)
+var hal_ := {}                # maten van de stationshal, voor de reizigers
 var R_perrons: Array = []    # perrons van het station dat gebouwd wordt
 var _m := {}
 var _tex := {}
@@ -28,12 +31,19 @@ func bouw(naar: Node3D, R: Dictionary, bouw_van: float) -> void:
 		var ps: Array = R["perrons"].filter(func(o): return o["station"] == s["naam"])
 		if ps.is_empty():
 			continue
+		hal_ = {}
+		wereld.zitplekken = []
 		if s["kop"] and s["n"] >= 8:
 			kopstation(s, ps)
 		elif s["n"] >= 12:
 			luchthaven(s, ps)
 		else:
 			gewoon(s, ps)
+		if drukte > 0.0:
+			var rz := Reizigers.new()
+			ouder.add_child(rz)
+			rz.bouw(self, s, ps, hal_, wereld.zitplekken, drukte)
+			wereld.mensen.append(rz)
 
 
 # ---------- hulpjes ----------
@@ -310,6 +320,7 @@ func perron(s: Dictionary, pr: Dictionary, kap: Array) -> void:
 		elif nr % 3 == 2:
 			for dy in [-0.32, 0.32]:
 				banken.append(Transform3D(Basis(Vector3.UP, 0.0 if dy < 0.0 else PI), p(x + 6.0, cy + dy, 0.65)))
+				wereld.bank(banken[-1])
 			bakken.append(p(x + 8.2, cy, 0.65))
 			wereld.blok(x + 5.0, x + 7.0, cy - 0.6, cy + 0.6, 0.0, 1.5)
 			wereld.paal(x + 8.2, cy, 0.25, 0.0, 1.6)
@@ -661,6 +672,7 @@ func hal(s: Dictionary, xv: float, xa: float, m: float, mu: SurfaceTool, li: Sur
 	po.bouw(self, xa - 0.3, m - 16.0, m + 16.0, m, 0.65)
 	po.lampen()
 	wereld.poortjes.append(po)
+	hal_ = {"xv": xv, "xa": xa, "m": m, "poort": po}
 	var lijst_ := nieuw()
 	for q in [["links", 8.9], ["midden", 0.0], ["rechts", -8.9]]:
 		var wy: float = m + q[1]
@@ -693,6 +705,7 @@ func hal(s: Dictionary, xv: float, xa: float, m: float, mu: SurfaceTool, li: Sur
 		for k in [-1.0, 1.0]:
 			for d in [0.0, PI]:
 				banken.append(Transform3D(Basis(Vector3.UP, d), p(xv + 9.0 + i * 5.0, m + k * 8.0 + (0.32 if d > 0.0 else -0.32), 0.65)))
+				wereld.bank(banken[-1])
 			wereld.blok(xv + 8.0 + i * 5.0, xv + 10.0 + i * 5.0, m + k * 8.0 - 0.65, m + k * 8.0 + 0.65, 0.0, 1.5)
 	var st := nieuw()
 	Land.blok(st, Vector3(0, 0.45, 0.05), Vector3(1.9, 0.06, 0.5))

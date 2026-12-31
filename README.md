@@ -63,6 +63,8 @@ Staat de trein stil, dan stap je met **E** uit naast de cabine (aan de perronkan
 
 **Poortjes en HS-Kaart** (Rutledge Centraal, `scripts/poortjes.gd`): twaalf poortjes tussen de hal en de perrons. **E** bij een poortje = kaart voorhouden. Je begint als personeel met de HS-Kaart; met **K** stop je hem weg en loop je als reiziger, dan haal je met **E** een kaartje bij een automaat. Rood kruis = geen geldig kaartje, of een poortje voor de andere kant op.
 
+**Reizigers** (`scripts/reizigers.gd`, lichaam `scripts/mens.gd`, beweging `shaders/mens.gdshader`): ze wachten, zitten, kijken op het vertrekbord en lopen van het plein door de poortjes naar hun perron en terug. Alles is in code gemaakt en verzonnen, het zijn geen reizigerscijfers. Met **Drukte** op de knoop `Route` kies je hoeveel (0 = niemand, 1 = gewone ochtend, 2 = spits).
+
 **Taal**: in het gewest Rutledge ligt de bordtaal in HS Net niet vast. Daar zijn wegwijzers en gevel NL/FR en wisselen de perrons elkaar af (spoor 1|2 NL, 3|4 FR, 5|6 NL …), naambord en perronbord samen. Wegwijzers, HS-Kaart en kaartje: `node tools/wegwijzers.mjs`; naam- en perronborden: `node tools/borden.mjs --station s2`. Letter: Outfit (`fonts/`, OFL; in Bold zijn overlappende lijnen samengevoegd, anders missen de 3D-letters stukken).
 
 `scripts/lopen.gd` is de loopstand, `scripts/wereld.gd` weet waar vloeren en obstakels zijn. Wie iets bouwt, meldt het daar: `wereld.vloer()` (begaanbaar), `wereld.blok()` en `wereld.paal()` (houdt je tegen). Rutledge Centraal heeft een stationshal waar je in kunt; op Rutledge Airport gaan er trappen naar de loopbrug.

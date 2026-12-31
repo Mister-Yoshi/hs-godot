@@ -208,6 +208,18 @@ func scan(plek: Vector3, geldig: bool) -> String:
 	return "open"
 
 
+## Voor de reizigers: opendoen en zeggen of je erdoor kunt.
+func laat_door(i: int, ri: float) -> bool:
+	var b: Dictionary = banen[i]
+	if b["open"] > 0.0 and b["richting"] != ri:
+		return false
+	if b["tijd"] <= 0.0:
+		b["richting"] = ri
+		_piep("poort_goed", b)
+	b["tijd"] = maxf(b["tijd"], 1.0)
+	return b["open"] > 0.75
+
+
 func _piep(n: String, b: Dictionary) -> void:
 	if _geluid.has(n):
 		_geluid[n].position = p(x, b["y"], vloer + 1.1)
@@ -234,6 +246,7 @@ func stap(dt: float, plek: Vector3) -> void:
 		if b["tijd"] <= 0.0 and b["open"] <= 0.0:
 			continue
 		var erin: bool = absf(plek.x - x) < 0.95 and absf(plek.y - b["y"]) < b["br"] * 0.5
+		erin = erin or b.get("bezet", false)
 		var was: float = b["tijd"]
 		b["tijd"] = maxf(b["tijd"] - dt, 0.3 if erin and was > 0.0 else 0.0)
 		# net doorgelopen: vlot weer dicht

@@ -9,6 +9,9 @@ const LANG := 1.75
 
 var land                      # landschap.gd: hoogte van het terrein
 var poortjes: Array = []      # poortjes.gd, met scan()
+var zitplekken: Array = []    # [Vector2 (x, y), hoogte, draaiing]
+var speler := Vector2(1e6, 0)  # waar de speler te voet is, voor de reizigers
+var mensen: Array = []        # reizigers.gd per station
 var automaten: Array = []     # Vector3 (x, y, z): waar je een kaartje kunt halen
 var vloeren: Array = []       # [x0, x1, y0, y1, z bij x0, z bij x1]
 var _blok: Array = []         # [x0, x1, y0, y1, z0, z1]
@@ -30,6 +33,13 @@ func blok(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> A
 				_raster[k] = []
 			_raster[k].append(i)
 	return b                  # b[4] (onderkant) mag later veranderen: zo gaat een poortje open
+
+
+## Bank met twee zitplekken; t = plek van het bankmodel (rugleuning aan −z).
+func bank(t: Transform3D) -> void:
+	for d in [-0.48, 0.48]:
+		var q := t * Vector3(d, 0, -0.02)
+		zitplekken.append([Vector2(q.x, -q.z), q.y, t.basis.get_euler().y + PI])
 
 
 func paal(x: float, y: float, r: float, z0 := -0.5, z1 := 6.0) -> void:

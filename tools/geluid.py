@@ -69,3 +69,19 @@ bewaar("poort_goed", np.concatenate([toon(1175, .08), toon(1760, .15)]), .5)
 bewaar("poort_fout", np.concatenate([toon(330, .16), np.zeros(int(.06 * SR)), toon(262, .28)]), .55)
 q = t(.5); bewaar("poort_deur", ruis(.5, lambda f: band(f, 900, .8)) * np.sin(np.pi * q / .5) ** 1.5 * .5 + np.sin(2 * np.pi * 95 * q) * np.exp(-((q - .43) / .02) ** 2), .5)
 q = t(.9); bewaar("kaartje", ruis(.9, lambda f: band(f, 2400, .6)) * (np.sin(2 * np.pi * 14 * q) > 0) * np.exp(-((q - .4) / .3) ** 2) * .6 + np.concatenate([np.zeros(int(.72 * SR)), toon(1560, .18)])[:len(q)], .5)
+# geroezemoes in de stationshal: veel onverstaanbare stemmen door elkaar (berekend, geen opnames), met galm; herhaalt naadloos
+S3 = 14.0; N = int(S3 * SR); hal = np.zeros(N); T3 = np.arange(N) / SR; f_ = np.fft.rfftfreq(N, 1 / SR)
+for v in range(16):
+    f0 = heel(r.choice([r.uniform(95, 135), r.uniform(175, 235)]), S3); w_ = np.zeros(N); lettergreep = r.uniform(3.6, 5.2); s_ = r.uniform(0, 1)
+    hoogte = f0 * T3 + .012 * f0 * np.sin(2 * np.pi * heel(.6 + .5 * r.random(), S3) * T3 + r.uniform(0, 6))
+    for h in range(1, 14): w_ += np.sin(2 * np.pi * h * hoogte + r.uniform(0, 6)) / h ** .8
+    uit_ = np.zeros(N); k = 0
+    while s_ < S3 - .4:
+        if r.random() < .22: s_ += r.uniform(.3, 1.4); continue         # adempauze
+        d = r.uniform(.8, 1.2) / lettergreep; i0 = int(s_ * SR); n_ = min(int(d * SR), N - i0); om = np.sin(np.pi * np.arange(n_) / n_) ** .8
+        F1, F2 = r.uniform(300, 750), r.uniform(900, 2100); X = np.fft.rfft(w_[i0:i0 + n_] * om); g = np.fft.rfftfreq(n_, 1 / SR)
+        uit_[i0:i0 + n_] += np.fft.irfft(X * (band(np.maximum(g, 1), F1, .25) + .5 * band(np.maximum(g, 1), F2, .15)), n_) * r.uniform(.5, 1); s_ += d * .9
+    hal += norm(uit_) * r.uniform(.3, 1)
+na = np.zeros(N); L_ = int(2.4 * SR); na[:L_] = r.standard_normal(L_) * np.exp(-np.arange(L_) / SR * 2.6); na[0] += 14       # galm, rond de lus heen
+hal = np.fft.irfft(np.fft.rfft(hal) * np.fft.rfft(na) * (1 / (1 + (f_ / 2300) ** 2)), N)
+bewaar("geroezemoes", norm(hal) + .25 * ruis(S3, lambda f: band(f, 260, .9)), .55)

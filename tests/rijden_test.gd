@@ -80,6 +80,34 @@ func _initialize():
 	var x_min: float = RR["sporen"].map(func(q): return q["pts"][0][0]).min()
 	# (de draden zelf zijn headless niet te meten: MultiMesh geeft dan geen posities terug; bekijk ze in beeld)
 	ok(absf(x_min + 247.0) < 0.1 and RR["portalen"][0]["x"] == x_min and RR["portalen"][0]["eind"], "sporen en eindportaal staan bij de stootjukken (%.1f)" % x_min)
+	# reizigers: vijf minuten laten lopen
+	var W = n.get_node("Route").wereld; var mz: Array = W.mensen; var rz = mz[0]; var hp = W.poortjes[0]
+	ok(mz.size() == 2 and rz.stil.size() > 90 and rz.lopers.size() == 60 and rz.stil.filter(func(a): return a["zit"] > 0.0).size() > 15, "reizigers: %d stil en %d lopers in Rutledge Centraal, %d en %d op de luchthaven" % [rz.stil.size(), rz.lopers.size(), mz[1].stil.size(), mz[1].lopers.size()])
+	ok(rz.stil.all(func(a): return a["zit"] > 0.0 or not W.vast(a["p"].x, a["p"].y, a["z"], 0.2)), "niemand staat in een muur of paal")
+	var in_muur := {}; var door := {}; var soort := {}; var stilt := {}; var maxstil := 0.0; var los := 0; var wie := ""
+	var t0 := Time.get_ticks_usec(); var kost := 0
+	for i in 300 * 20:
+		var k0 := Time.get_ticks_usec(); rz.stap(0.05, Vector2(1e6, 0)); kost += Time.get_ticks_usec() - k0
+		hp.stap(0.05, Vector3(1e6, 0, 0))
+		for b in hp.banen: if b.get("bezet", false): door[b["y"]] = true
+		if i % 10 == 0:
+			for j in rz.lopers.size():
+				var a = rz.lopers[j]
+				if W.vast(a["p"].x, a["p"].y, a["z"], 0.1) : in_muur[j] = [a["p"], a["pad"][a["k"]], a["soort"]]
+				if a["z"] < -0.4 or (a["p"].x > -262.0 and a["z"] < 0.6): los += 1
+				if a["wacht"] > 0.0 or not stilt.has(j) or stilt[j][0].distance_to(a["p"]) > 0.4: stilt[j] = [a["p"], i]
+				if (i - stilt[j][1]) * 0.05 > maxstil: maxstil = (i - stilt[j][1]) * 0.05; wie = str(a["p"], a["pad"][a["k"]], a["soort"])
+	ok(in_muur.is_empty(), "niemand loopt door een muur %s" % [in_muur.values().slice(0, 4)])
+	ok(los == 0, "niemand loopt over het spoor of zweeft (%d)" % los)
+	ok(door.size() >= 8, "ze gaan door %d verschillende poortjes" % door.size())
+	ok(maxstil < 40.0, "niemand zit vast (langst stil in de rij: %.0f s) %s" % [maxstil, wie if maxstil >= 40.0 else ""])
+	print("  rekentijd per beeld: %.2f ms" % (kost / 6000.0 / 1000.0))
+	var ap0 = mz[1].lopers.map(func(a): return a["p"]); for i in 100: mz[1].stap(0.05, Vector2(1e6, 0))
+	ok(mz[1].lopers.any(func(a): return a["p"] != ap0[mz[1].lopers.find(a)]), "ook op de luchthaven wordt gelopen")
+	var bu = rz.stil.filter(func(a): return a["zit"] == 0.0)[0]["p"]
+	ok(rz.raak(bu + Vector2(0.8, 0), bu + Vector2(0.4, 0), 0.65) and not rz.raak(bu + Vector2(0.3, 0), bu + Vector2(0.4, 0), 0.65), "je loopt niet door mensen heen, maar weglopen kan altijd")
+	W.mensen = []; for b in hp.banen: b["bezet"] = false
+	for i in 60: hp.stap(0.1, Vector3(1e6, 0, 0))
 	# te voet: uitstappen, over het perron, door de hal naar het plein, en weer instappen
 	var l = n.get_node("Lopen"); var w = n.get_node("Route").wereld
 	r.pos = 0.0; r.v = 0.0; r.zet_trein(0.0); r.fase = r.Fase.INSTAPPEN
