@@ -9,6 +9,9 @@ route_bestand = "res://data/route-delft-ziche-alpe.json"
 bouw_van = 56388.0
 bouw_tot = 76388.0
 
+[node name="Trein" parent="." index="3"]
+position = Vector3(0, 0.16, 0)
+
 [node name="Kijken" parent="." index="6"]
 plek = "HST 166 naar Alpe · 5 km voor de grens bij Hasluisin · ochtend 07:42"
 

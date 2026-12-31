@@ -206,5 +206,11 @@ func _initialize():
 	ok(ga.call(Vector2(tx - 10.0, pc + 0.0), 20.0) and absf(l.plek.z - 9.7) < 0.1 or ga.call(Vector2(tx - 1.5, pc), 20.0) and absf(l.plek.z - 9.7) < 0.1, "luchthaven: de trap op naar de loopbrug (z %.2f)" % l.plek.z)
 	ok(ga.call(Vector2(tx - 1.5, pc + 40.0), 30.0) and absf(l.plek.z - 9.7) < 0.1, "over de loopbrug boven de sporen")
 	l.te_voet = false; r.te_voet = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# in de editor staat de trein op dezelfde plek als in het spel (anders lijkt hij op het perron te staan)
+	for q_ in ["rutledge", "hsl", "systeemgrens"]:
+		var n_ = load("res://scenes/%s.tscn" % q_).instantiate(); var voor_: Vector3 = n_.get_node("Trein").position
+		root.add_child(n_); await process_frame
+		ok(n_.get_node("Trein").position.distance_to(voor_) < 0.02, "%s: trein staat ook in de editor op zijn spoor" % q_)
+		n_.queue_free(); await process_frame
 	print("%s" % ("alles goed" if fout == 0 else "%d fout" % fout))
 	quit(fout)
