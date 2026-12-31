@@ -60,3 +60,6 @@ q = t(.30); x = np.zeros(len(q))
 for t0, a in ((0, 1), (.0, .4)): bons(x, q, t0, 68, a); bons(x, q, t0, 340, a * .35)
 bewaar("wissel", x + ruis(.3, lambda f: band(f, 500, .8)) * .12 * np.exp(-q * 30))
 q = t(.06); bewaar("tik", (np.sin(2 * np.pi * 1400 * q) + ruis(.06, lambda f: band(f, 2500, .6)) * .5) * np.exp(-q * 130), .5)
+# voetstappen: steen (perron, plein) en gras
+q = t(.16); bewaar("stap_steen", (np.sin(2 * np.pi * 120 * q) * np.exp(-q * 70) + ruis(.16, lambda f: band(f, 1700, .8)) * .35 * np.exp(-q * 75) + ruis(.16, lambda f: band(f, 3200, .5)) * .12 * np.exp(-((q - .05) / .02) ** 2)) * np.minimum(q / .002, 1), .6)
+q = t(.24); bewaar("stap_gras", ruis(.24, lambda f: band(f, 2600, .9)) * (np.exp(-((q - .04) / .03) ** 2) + .6 * np.exp(-((q - .12) / .04) ** 2)) * np.minimum((.24 - q) / .03, 1), .5)

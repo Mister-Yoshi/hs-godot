@@ -73,5 +73,39 @@ func _initialize():
 	ok(borden == 38, "perronborden bij elk spoor van Centraal en Airport (%d)" % borden)
 	for w in ["Glasdak", "Muren", "Golfdak", "Terminal", "Verkeerstoren", "Klok"]:
 		ok(gebouwd.any(func(q): return q.begins_with(w)), "station heeft: " + w)
+	# te voet: uitstappen, over het perron, door de hal naar het plein, en weer instappen
+	var l = n.get_node("Lopen"); var w = n.get_node("Route").wereld
+	r.pos = 0.0; r.v = 0.0; r.zet_trein(0.0); r.fase = r.Fase.INSTAPPEN
+	r.v = 30.0; ok(not l.uitstappen(), "onderweg kun je niet uitstappen")
+	r.v = 0.0; ok(l.uitstappen() and l.te_voet and absf(l.plek.z - 0.65) < 0.01 and l.plek.y > 1.85, "uitstappen: je staat op het perron van spoor 8 (%.1f, %.1f, %.2f)" % [l.plek.x, l.plek.y, l.plek.z])
+	var stuurde: int = r.verstuurd.size(); toets(r, KEY_W); ok(r.verstuurd.size() == stuurde, "te voet bedien je de hendel niet")
+	var ga := func(doel: Vector2, sec: float) -> bool:
+		for i in int(sec * 30.0):
+			var d := doel - Vector2(l.plek.x, l.plek.y)
+			if d.length() < 0.5: return true
+			l._yaw = atan2(-d.x, d.y); l.loop(1.0 / 30.0, Vector2(1, 0), true, false)
+		return Vector2(l.plek.x, l.plek.y).distance_to(doel) < 0.6
+	ok(ga.call(Vector2(-20.0, 4.2), 20.0), "lopen over het perron")
+	var voor: Vector3 = l.plek; ga.call(Vector2(-20.0, -1.0), 4.0)
+	ok(l.plek.y > 1.5, "de trein houdt je tegen (y %.2f)" % l.plek.y)
+	ok(ga.call(Vector2(-255.0, 3.6), 80.0) and ga.call(Vector2(-256.0, -2.3), 20.0), "naar het dwarsperron voor de hal")
+	ok(ga.call(Vector2(-280.0, -2.3), 20.0) and absf(l.plek.z - 0.65) < 0.02, "de stationshal in")
+	ok(ga.call(Vector2(-310.0, -2.3), 20.0) and l.plek.z < 0.0, "door de deur en de treden af, het stationsplein op (%.2f)" % l.plek.z)
+	ga.call(Vector2(-280.0, 9.0), 6.0); ok(l.plek.x < -294.0, "door een muur lopen kan niet (x %.1f)" % l.plek.x)
+	ok(not l.instappen(), "ver van de trein kun je niet instappen")
+	ok(ga.call(Vector2(-300.0, -2.3), 20.0) and ga.call(Vector2(-256.0, -2.3), 30.0) and ga.call(Vector2(-255.0, 3.6), 20.0) and ga.call(Vector2(-7.6, 3.2), 80.0) and l.instappen() and not r.te_voet, "terug naar de cabine en instappen")
+	# van het perron af en er weer op springen
+	l.uitstappen(); l.plek = Vector3(20.0, 2.4, 0.65)
+	ga.call(Vector2(20.0, 0.0), 3.0); ok(l.plek.z < 0.0, "van de perronrand af: je staat op het spoor")
+	ga.call(Vector2(20.0, 3.0), 2.0); ok(l.plek.y < 1.9, "lopend kom je het perron niet op")
+	l.loop(0.03, Vector2(1, 0), false, true)
+	ok(ga.call(Vector2(20.0, 3.0), 2.0) and absf(l.plek.z - 0.65) < 0.05, "met een sprong wel")
+	# luchthaven: trap op naar de loopbrug
+	var ap = r.stopbord; var pr = n.get_node("Route").R["perrons"].filter(func(o): return o["station"] == "Rutledge Airport")[5]
+	var pc = (pr["y0"] + pr["y1"]) * 0.5; var tx = pr["x0"] + 45.0 - 14.0
+	l.plek = Vector3(tx + 15.0, pc, 0.65)
+	ok(ga.call(Vector2(tx - 10.0, pc + 0.0), 20.0) and absf(l.plek.z - 9.7) < 0.1 or ga.call(Vector2(tx - 1.5, pc), 20.0) and absf(l.plek.z - 9.7) < 0.1, "luchthaven: de trap op naar de loopbrug (z %.2f)" % l.plek.z)
+	ok(ga.call(Vector2(tx - 1.5, pc + 40.0), 30.0) and absf(l.plek.z - 9.7) < 0.1, "over de loopbrug boven de sporen")
+	l.te_voet = false; r.te_voet = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	print("%s" % ("alles goed" if fout == 0 else "%d fout" % fout))
 	quit(fout)

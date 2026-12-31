@@ -7,6 +7,7 @@
 
 [ext_resource type="Script" path="res://scripts/cabine.gd" id="5_cabine"]
 [ext_resource type="Script" path="res://scripts/geluid.gd" id="6_geluid"]
+[ext_resource type="Script" path="res://scripts/lopen.gd" id="7_lopen"]
 
 [sub_resource type="PhysicalSkyMaterial" id="lucht_ochtend"]
 rayleigh_coefficient = 2.0
@@ -118,3 +119,11 @@ cabine = NodePath("../Trein/Cabine")
 script = ExtResource("6_geluid")
 rijden = NodePath("../Rijden")
 bok = NodePath("../Trein/Bok")
+
+[node name="Lopen" type="Node3D" parent="." node_paths=PackedStringArray("rijden", "route", "kijken", "bok", "info")]
+script = ExtResource("7_lopen")
+rijden = NodePath("../Rijden")
+route = NodePath("../Route")
+kijken = NodePath("../Kijken")
+bok = NodePath("../Trein/Bok")
+info = NodePath("../Scherm/Info")

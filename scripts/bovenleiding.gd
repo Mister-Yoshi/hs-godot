@@ -12,6 +12,7 @@ const MAX_OVERSPANNING := 46.0
 const MAST_C := 3.6          # afstand mast C tot hart spoor
 const ANKER := 18            # om de zoveel masten C een mast met tuidraden
 
+var wereld
 var ouder: Node3D
 var R := {}
 var H := 5.65                # hoogte rijdraad
@@ -63,12 +64,17 @@ func bouw(naar: Node3D, route: Dictionary) -> void:
 			masten["C"].append(Transform3D(Basis.IDENTITY, Vector3(x, 0, -uniek[1])))
 			masten["C"].append(Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0, -uniek[0])))
 			rij_c.append([x, uniek[0], uniek[1]])
+			if wereld:
+				wereld.paal(x, uniek[1] + MAST_C, 0.22)
+				wereld.paal(x, uniek[0] - MAST_C, 0.22)
 			if rij_c.size() % ANKER == 0:
 				tuien.append(masten["C"][-1])
 				tuien.append(masten["C"][-2])
 			continue
 		var mast_y := steunen(float(po["yrechts"]), float(po["ylinks"]), uniek)
 		for y in mast_y:
+			if wereld:
+				wereld.paal(x, y, 0.32)
 			masten[o].append(Transform3D(Basis.IDENTITY, Vector3(x, 0, -y)))
 		var a0: float = mast_y[0] - 0.35
 		var a1: float = mast_y[-1] + 0.35

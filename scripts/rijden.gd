@@ -41,6 +41,7 @@ var van := ""
 var lijn := ""
 var pp := 0.0        # stroomafnemer, 1 = op
 var in_dashboard := true
+var te_voet := false     # uitgestapt (scripts/lopen.gd): toetsen en DMI horen dan niet bij de trein
 var _deur := 0.0
 var grenzen: Array = []
 var niveau := ""       # HTC of HCTS, uit de DMI
@@ -106,6 +107,8 @@ func _plaats() -> void:
 		var d: Rect2 = cabine.dmi_vak()
 		if d.has_area():
 			vak = Rect2(d.position.round(), d.size.round())
+	if te_voet:
+		vak.position = Vector2(-6000, -6000)   # te voet geen DMI in beeld
 	if vak == _vak:
 		return
 	_vak = vak
@@ -307,7 +310,7 @@ func bericht(json: String) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not (e is InputEventKey and e.pressed and not e.echo):
+	if te_voet or not (e is InputEventKey and e.pressed and not e.echo):
 		return
 	var oud := hendel
 	match e.keycode:

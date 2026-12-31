@@ -15,6 +15,7 @@ var hsl_tot := -INF
 var s0 := 0.0                # plek van het vertrekstation (negatief als de route halverwege begint)
 var stad_grootte := 1.0      # 1 = grote stad, minder = kleinere plaats
 var vrij: Array = []         # [x0, x1, y0, y1]: plek van stationsgebouwen, daar geen bomen of huizen
+var wereld
 var ouder: Node3D
 var L := 0.0
 var randen: Array = []        # [x, y links, y rechts] van het spoor, uit de portalen
@@ -352,6 +353,8 @@ func bomen() -> void:
 			return
 		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(gr * rng.randf_range(0.9, 1.1), gr, gr * rng.randf_range(0.9, 1.1)))
 		waar[s].append(Transform3D(b, Vector3(x, hoogte(x, y) - 0.05, -y)))
+		if wereld and s != "struik" and absf(y) < 200.0:
+			wereld.paal(x, y, 0.28 * gr, -5.0, 60.0)
 
 	# 1. bosjes: waar de ruis hoog is, dicht op elkaar; dennenbos en loofbos wisselen elkaar af
 	var bos := FastNoiseLite.new()
@@ -640,6 +643,10 @@ func stad() -> void:
 		var di := rng.randf_range(12.0, 24.0)
 		var d := Basis(Vector3.UP, 0.08 + (PI * 0.5 if rng.randf() < 0.5 else 0.0))
 		var voet := hoogte(bx, y) - 2.0
+		if wereld:
+			var hx := absf(d.x.x) * br * 0.5 + absf(d.z.x) * di * 0.5
+			var hy := absf(d.x.z) * br * 0.5 + absf(d.z.z) * di * 0.5
+			wereld.blok(bx - hx, bx + hx, y - hy, y + hy, voet, voet + h)
 		ts.append(Transform3D(d * Basis.from_scale(Vector3(br, h, di)), Vector3(bx, voet + h * 0.5, -y)))
 		if h > 18.0:  # opbouw op het dak
 			ts.append(Transform3D(d * Basis.from_scale(Vector3(br * 0.4, 3.2, di * 0.45)), Vector3(bx, voet + h + 1.6, -y)))

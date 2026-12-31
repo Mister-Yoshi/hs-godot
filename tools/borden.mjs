@@ -38,5 +38,9 @@ let n = 0; for (const s of ST.values()) { const c = await nieuw({ width: 1280, h
     await p.clock.runFor(1500); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(150);
     await p.evaluate(() => document.querySelectorAll("body *").forEach((e) => { if (/^OK\s*menu/.test(e.textContent.trim())) e.style.display = "none"; })); /* bediening voor de tv hoort niet op het perron */
     await p.screenshot({ path: path.join(UIT, `spoor-${s.id}-${t}.jpg`), type: "jpeg", quality: 82 }); n++; }
+  if (s.kop && s.n >= 8) { await p.goto(`${BASE}hs_reisinformatie.html?hs=${encodeURIComponent(s.id)}&m=ov&tv=1`); for (let i = 0; i < 14; i++) { await p.clock.runFor(250); await p.waitForTimeout(100); } await p.evaluate(() => document.querySelectorAll("body *").forEach((e) => { if (/^OK\s*menu/.test(e.textContent.trim())) e.style.display = "none"; })); await p.screenshot({ path: path.join(UIT, "overzicht-" + s.id + ".jpg"), type: "jpeg", quality: 86 }); console.log("✓ vertrekoverzicht " + s.naam); }
   console.log("✓ " + s.naam + ": " + s.n + " perronborden"); await c.close(); }
+/* scherm van de kaartjesautomaat (de echte pagina) */
+{ const c = await b.newContext({ viewport: { width: 620, height: 950 }, deviceScaleFactor: 0.75, locale: "nl-NL" }); await c.route(/^(?!http:\/\/127\.0\.0\.1)/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(/hsnet/.test(r.request().url()) ? { ok: true, net: NET } : { ok: true }) }));
+  const p = await c.newPage(); await p.goto(BASE + "hs_automaat.html?st=s2"); await p.waitForTimeout(2500); await p.screenshot({ path: path.join(UIT, "automaat.jpg"), type: "jpeg", quality: 82 }); await c.close(); console.log("✓ kaartjesautomaat"); }
 await b.close(); srv.close(); console.log("✓ " + n + " perronborden, " + DAG + " " + TIJD);

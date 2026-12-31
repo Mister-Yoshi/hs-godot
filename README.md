@@ -58,6 +58,11 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 Waar in HS Net de beveiliging of de spanning wisselt, zet `tools/hsroute.mjs` de borden neer: BD op het laatste HTC-sein, Eurobalises 500 m ervoor en op de grens, CAB boven het doorgestreepte HTC (of andersom), en blauwe bovenleidingsborden: twee strepen = aankondiging, liggende streep = stroomafnemer neer, staande streep = weer op. De lengte van het spanningsloze stuk komt uit de DMI. De DMI kondigt aan en bewaakt; **P** legt de stroomafnemer neer of op. Controle met de echte DMI: `node tools/test/dmi_grens.mjs`.
 
 ## Stations
+### Uitstappen en rondlopen
+Staat de trein stil, dan stap je met **E** uit naast de cabine (aan de perronkant als er een perron is). Muis = kijken, **WASD** of pijlen = lopen, **Shift** = rennen, spatie = springen, **Esc** = muis los (klik = weer vast). Bij de cabine stap je met **E** weer in. Onderweg uitstappen kan ook als je stilstaat: de rem gaat er dan op.
+
+`scripts/lopen.gd` is de loopstand, `scripts/wereld.gd` weet waar vloeren en obstakels zijn. Wie iets bouwt, meldt het daar: `wereld.vloer()` (begaanbaar), `wereld.blok()` en `wereld.paal()` (houdt je tegen). Rutledge Centraal heeft een stationshal waar je in kunt; op Rutledge Airport gaan er trappen naar de loopbrug.
+
 `scripts/stations.gd` kiest de vorm op basis van HS Net: een groot kopstation krijgt een kap van drie beuken en een hoofdgebouw met klokkentoren, een groot doorgaand station een golvend dak, passerelle en terminal, en de rest vlinderkappen en een bakstenen gebouw. De borden in `borden/` zijn echte beelden van de site (`node tools/borden.mjs`): het naambord uit HS-Diensten en de perronborden uit HS Reisinformatie, stand 31 december 2026, 07:42. Ze zijn dus niet live.
 
 ## Omgeving

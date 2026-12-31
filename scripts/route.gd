@@ -21,10 +21,12 @@ extends Node3D
 @export var bouw_tot := 0.0
 
 const Landschap := preload("res://scripts/landschap.gd")
+const Wereld := preload("res://scripts/wereld.gd")
 const Stations := preload("res://scripts/stations.gd")
 const Bovenleiding := preload("res://scripts/bovenleiding.gd")
 
 var R: Dictionary = {}
+var wereld: Wereld           # vloeren en obstakels, voor wie uitstapt (scripts/lopen.gd)
 var _m := {}
 
 
@@ -289,6 +291,7 @@ func bouw() -> void:
 		return
 	R = j
 	knip()
+	wereld = Wereld.new()
 	var kubus := BoxMesh.new()
 	var bol := SphereMesh.new()
 	bol.radius = 0.5
@@ -333,6 +336,7 @@ func bouw() -> void:
 		var breed: float = pr["y1"] - pr["y0"]
 		var cx: float = (pr["x0"] + pr["x1"]) * 0.5
 		var cy: float = (pr["y0"] + pr["y1"]) * 0.5
+		wereld.vloer(pr["x0"], pr["x1"], pr["y0"], pr["y1"], 0.65)
 		los("Perron", kubus, blok_t(cx, cy, 0.1, 0.0, lang, 1.1, breed), Landschap.shader("perron"))
 		for ye in [pr["y0"] + 0.2, pr["y1"] - 0.2]:
 			los("Perronrand", kubus, blok_t(cx, ye, 0.66, 0.0, lang, 0.02, 0.4), mat("rand", Color(0.92, 0.92, 0.9)))
@@ -342,7 +346,9 @@ func bouw() -> void:
 
 	# 3. bovenleiding: portalen, steunen en draden (scripts/bovenleiding.gd): 3 kV vakwerk, 25 kV losse masten
 	var mast := mat("mast", Color(0.44, 0.47, 0.51), 0.5, 0.6)
-	Bovenleiding.new().bouw($Gebouwd, R)
+	var bl := Bovenleiding.new()
+	bl.wereld = wereld
+	bl.bouw($Gebouwd, R)
 
 	# 4. seinen: mast, zwart paneel, drie lampen (groen boven, geel, rood); het beeld uit het bestand
 	var zwart := mat("zwart", Color(0.04, 0.04, 0.05), 0.6)
@@ -398,7 +404,10 @@ func bouw() -> void:
 	if is_hsl(-1.0e9):
 		land.hsl_van = -INF
 	land.s0 = -bouw_van
+	land.wereld = wereld
+	wereld.land = land
 	var st_ := Stations.new()
+	st_.wereld = wereld
 	st_.bouw($Gebouwd, R, bouw_van)
 	land.vrij = st_.vrij
 	land.stad_grootte = clampf(float(R["van"]["n"]) / 16.0, 0.0, 1.0)

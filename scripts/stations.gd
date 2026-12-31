@@ -11,6 +11,7 @@ const Bov := preload("res://scripts/bovenleiding.gd")
 const UUR := 7
 const MINUUT := 42
 
+var wereld                   # wereld.gd: vloeren en obstakels voor wie uitstapt
 var ouder: Node3D
 var vrij: Array = []         # [x0, x1, y0, y1] van gebouwen, voor landschap.gd
 var _m := {}
@@ -108,6 +109,18 @@ static func doos(st: SurfaceTool, x0: float, x1: float, y0: float, y1: float, z0
 	Land.blok(st, p((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(absf(x1 - x0), absf(z1 - z0), absf(y1 - y0)))
 
 
+## Muur: tekenen én tegenhouden.
+func muur(st: SurfaceTool, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> void:
+	doos(st, x0, x1, y0, y1, z0, z1)
+	wereld.blok(x0, x1, y0, y1, z0, z1)
+
+
+## Vloer: tekenen én begaanbaar. z = bovenkant.
+func vloer(st: SurfaceTool, x0: float, x1: float, y0: float, y1: float, z: float) -> void:
+	doos(st, x0, x1, y0, y1, -0.5, z)
+	wereld.vloer(x0, x1, y0, y1, z)
+
+
 ## Vierhoek met twee zichtbare kanten.
 static func vlak(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	var n := (b - a).cross(d - a).normalized()
@@ -203,6 +216,17 @@ func perron(s: Dictionary, pr: Dictionary, kap: Array) -> void:
 		if not laag:
 			palen.append(p(x, cy, 0.65))
 			koppen.append(p(x, cy, 5.05))
+			wereld.paal(x, cy, 0.09)
+			var l := OmniLight3D.new()   # licht op het perron, alleen van dichtbij: zo blijft het vlot
+			l.position = p(x, cy, 4.7)
+			l.light_color = Color(1.0, 0.93, 0.82)
+			l.light_energy = 1.5
+			l.light_specular = 0.25
+			l.omni_range = 13.0
+			l.distance_fade_enabled = true
+			l.distance_fade_begin = 70.0
+			l.distance_fade_length = 40.0
+			ouder.add_child(l)
 		if nr % 3 == 1:
 			var z := 3.55
 			for kant in [0.0, 180.0]:
@@ -215,6 +239,8 @@ func perron(s: Dictionary, pr: Dictionary, kap: Array) -> void:
 			for dy in [-0.32, 0.32]:
 				banken.append(Transform3D(Basis(Vector3.UP, 0.0 if dy < 0.0 else PI), p(x + 6.0, cy + dy, 0.65)))
 			bakken.append(p(x + 8.2, cy, 0.65))
+			wereld.blok(x + 5.0, x + 7.0, cy - 0.6, cy + 0.6, 0.0, 1.5)
+			wereld.paal(x + 8.2, cy, 0.25, 0.0, 1.6)
 		x += 20.0
 		nr += 1
 	# perronborden dwars op het perron, één per spoor, aan de kant van dat spoor; op twee plekken
@@ -296,6 +322,7 @@ func kopstation(s: Dictionary, ps: Array) -> void:
 	for k in [1, 2]:
 		for i in n + 1:
 			kol.append(p(x0 + i * stap, lijnen[k], 0.0))
+			wereld.paal(x0 + i * stap, lijnen[k], 0.38)
 	var st := nieuw()
 	Land.buis(st, Vector3(0, 0.6, 0), Vector3(0, 1.5, 0), 0.42, 0.34, 12)
 	Land.buis(st, Vector3(0, 1.5, 0), Vector3(0, veer - 0.6, 0), 0.23, 0.20, 12)
@@ -309,11 +336,11 @@ func kopstation(s: Dictionary, ps: Array) -> void:
 	st = nieuw()
 	var ramen := []
 	for y in [hoog, laag]:
-		doos(st, x0, x1, y - 0.35, y + 0.35, -0.4, veer + 0.6)
+		muur(st, x0, x1, y - 0.5, y + 0.5, -0.4, veer + 0.6)
 		doos(st, x0, x1, y - 0.5, y + 0.5, veer + 0.6, veer + 1.0)
 		for i in n:
 			for d in [-0.38, 0.38]:
-				ramen.append(Transform3D(Basis(Vector3.UP, PI / 2), p(x0 + (i + 0.5) * stap, y + d, 2.6)))
+				ramen.append(Transform3D(Basis(Vector3.UP, PI / 2), p(x0 + (i + 0.5) * stap, y + d * 1.4, 2.6)))
 			doos(st, x0 + i * stap - 0.4, x0 + i * stap + 0.4, y - 0.6, y + 0.6, -0.4, veer + 0.6)
 	zet("Zijmuren", st, steen())
 	rij("Zijramen", boograam(6.5, 6.0), raam(), ramen, 0.0, false)
@@ -339,6 +366,24 @@ func kopstation(s: Dictionary, ps: Array) -> void:
 		bord("Gevelbord", "naam-%s.png" % s["id"], p(x1 + d, my, veer + 2.3), 20.0, 2.2, kant, 0.5)
 	hoofdgebouw(s, x0, hoog, laag, veer)
 	vrij.append([x0 - 150.0, x0 + 2.0, laag - 4.0, hoog + 4.0])
+	# stootjukken aan het eind van elk spoor
+	var bl := []
+	for pr in ps:
+		for y in [pr["y1"] + 1.8, pr["y0"] - 1.8]:
+			bl.append(p(x0 + 18.4, y, 0.0))
+			wereld.blok(x0 + 17.6, x0 + 19.2, y - 1.3, y + 1.3, -0.5, 1.5)
+	st = nieuw()
+	Land.blok(st, Vector3(-0.4, 0.45, 0), Vector3(0.9, 0.9, 2.3))
+	for dz in [-0.8, 0.8]:
+		Bov.staaf(st, Vector3(-0.5, 0.1, dz), Vector3(0.45, 1.05, dz), 0.14)
+	rij("Stootjukken", st, plint(), bl, 500.0)
+	st = nieuw()
+	Land.blok(st, Vector3(0.5, 1.05, 0), Vector3(0.14, 0.34, 2.5))
+	rij("Stootbalken", st, mat("rood", Color(0.80, 0.09, 0.06), 0.5), bl, 500.0)
+	st = nieuw()
+	for dz in [-0.875, 0.0, 0.875]:
+		Land.blok(st, Vector3(0.58, 1.05, dz), Vector3(0.02, 0.34, 0.36))
+	rij("Stootstrepen", st, wit(), bl, 300.0)
 
 
 ## Eén beuk van de kap: bogen als vakwerk, dak van zink met een glazen middenstrook, en een glazen kopgevel.
@@ -413,12 +458,12 @@ func hoofdgebouw(s: Dictionary, x: float, hoog: float, laag: float, veer: float)
 	var li := nieuw()
 	var pl := nieuw()
 	var dk := nieuw()
-	doos(mu, b0, x, laag, hoog, -0.4, 17.0)
-	doos(mu, b0 - 6.0, x + 0.5, m - 23.0, m + 23.0, -0.4, 25.0)
-	doos(pl, b0 - 0.35, x + 0.3, laag - 0.3, hoog + 0.3, -0.4, 1.3)
-	doos(pl, b0 - 6.4, x + 0.6, m - 23.4, m + 23.4, -0.4, 1.3)
-	for z in [8.6, 16.4]:
-		doos(li, b0 - 0.5, x + 0.4, laag - 0.5, hoog + 0.5, z, z + 0.7)
+	for w in [[laag, m - 23.0], [m + 23.0, hoog]]:   # vleugels
+		muur(mu, b0, x, w[0], w[1], -0.4, 17.0)
+		doos(pl, b0 - 0.35, x + 0.3, w[0] - 0.3 if w[0] == laag else w[0], w[1] + 0.3 if w[1] == hoog else w[1], -0.4, 1.3)
+		for z in [8.6, 16.4]:
+			doos(li, b0 - 0.5, x + 0.4, w[0] - (0.5 if w[0] == laag else 0.0), w[1] + (0.5 if w[1] == hoog else 0.0), z, z + 0.7)
+	hal(s, b0 - 6.0, x + 0.5, m, mu, li, pl)
 	doos(li, b0 - 6.7, x + 0.9, m - 23.7, m + 23.7, 24.2, 25.4)
 	# daken: schild van leisteen
 	for d in [[b0, x, laag, hoog, 17.0, 5.0, 9.0], [b0 - 6.0, x, m - 23.0, m + 23.0, 25.4, 8.0, 11.0]]:
@@ -447,23 +492,25 @@ func hoofdgebouw(s: Dictionary, x: float, hoog: float, laag: float, veer: float)
 					(aan if r.randf() < 0.3 else ramen).append(p(kant, y + 0.6, z))
 		y += 5.2
 	for k in [-1, 0, 1]:
-		groot.append(p(b0 - 6.06, m + k * 14.0, 3.0))
+		groot.append(p(b0 - 6.06, m + k * 14.0, 4.2))
+		groot.append(p(b0 - 5.34, m + k * 14.0, 4.2))
 		for d in [-5.6, 5.6]:
-			doos(li, b0 - 6.6, b0 - 6.0, m + k * 14.0 + d - 0.5, m + k * 14.0 + d + 0.5, 1.3, 24.2)
+			doos(li, b0 - 6.6, b0 - 6.0, m + k * 14.0 + d - 0.5, m + k * 14.0 + d + 0.5, 4.0, 24.2)
 	rij("Ramen", boograam(2.8, 5.4), raam(), ramen, 0.0, false)
 	rij("Ramen verlicht", boograam(2.8, 5.4), raam_aan(), aan, 0.0, false)
-	rij("Grote bogen", boograam(9.6, 18.5), raam_aan(), groot, 0.0, false)
+	rij("Grote bogen", boograam(9.6, 17.3), raam_aan(), groot, 0.0, false)
 	var ro := nieuw()
-	for k in [-1, 0, 1]:
-		for j in range(-2, 3):
-			doos(ro, b0 - 6.2, b0 - 6.05, m + k * 14.0 + j * 1.6 - 0.08, m + k * 14.0 + j * 1.6 + 0.08, 3.0, 3.0 + 13.7 + sqrt(maxf(0.0, 4.8 * 4.8 - pow(j * 1.6, 2))))
-		for z in [6.0, 10.0, 14.0]:
-			doos(ro, b0 - 6.2, b0 - 6.05, m + k * 14.0 - 4.8, m + k * 14.0 + 4.8, z - 0.1, z + 0.1)
+	for rx in [b0 - 6.2, b0 - 5.33]:   # buiten en binnen
+		for k in [-1, 0, 1]:
+			for j in range(-2, 3):
+				doos(ro, rx, rx + 0.15, m + k * 14.0 + j * 1.6 - 0.08, m + k * 14.0 + j * 1.6 + 0.08, 4.2, 16.7 + sqrt(maxf(0.0, 4.8 * 4.8 - pow(j * 1.6, 2))))
+			for z in [6.0, 10.0, 14.0]:
+				doos(ro, rx, rx + 0.15, m + k * 14.0 - 4.8, m + k * 14.0 + 4.8, z - 0.1, z + 0.1)
 	zet("Roeden bogen", ro, staal(), Vector3.ZERO, false)
 	# klokkentoren
 	var ty := hoog - 7.0
 	var tx := b0 + 5.0
-	doos(mu, tx - 5.0, tx + 5.0, ty - 5.0, ty + 5.0, -0.4, 40.0)
+	muur(mu, tx - 5.0, tx + 5.0, ty - 5.0, ty + 5.0, -0.4, 40.0)
 	for z in [17.0, 29.5, 39.4]:
 		doos(li, tx - 5.6, tx + 5.6, ty - 5.6, ty + 5.6, z, z + 0.9)
 	var spits := p(tx, ty, 56.0)
@@ -480,9 +527,103 @@ func hoofdgebouw(s: Dictionary, x: float, hoog: float, laag: float, veer: float)
 	bord("Gevelbord", "naam-%s.png" % s["id"], p(b0 - 6.75, m, 22.9), 22.0, 2.42, -90.0, 0.5)
 	# voorplein, en de vloer tussen de stootjukken en het gebouw
 	var v := nieuw()
-	doos(v, b0 - 62.0, b0 + 1.0, laag, hoog, -0.5, -0.24)
-	doos(v, x - 0.5, x + 16.5, laag + 0.4, hoog - 0.4, -0.4, 0.65)
+	vloer(v, b0 - 62.0, b0 + 1.0, laag, hoog, -0.24)
+	vloer(v, x - 0.5, x + 17.0, laag + 0.4, hoog - 0.4, 0.65)   # dwarsperron, sluit aan op alle perrons
 	zet("Voorplein", v, Land.shader("perron"))
+
+
+## De stationshal: drie deuren onder de grote bogen aan het plein, en open naar het dwarsperron.
+func hal(s: Dictionary, xv: float, xa: float, m: float, mu: SurfaceTool, li: SurfaceTool, pl: SurfaceTool) -> void:
+	var ya := m - 23.0
+	var yb := m + 23.0
+	muur(mu, xv, xa, ya, ya + 0.6, -0.4, 25.0)
+	muur(mu, xv, xa, yb - 0.6, yb, -0.4, 25.0)
+	muur(mu, xv, xv + 0.6, ya, yb, 3.9, 25.0)                       # voorgevel boven de deuren
+	muur(mu, xa - 0.6, xa, ya, m - 16.0, -0.4, 25.0)
+	muur(mu, xa - 0.6, xa, m + 16.0, yb, -0.4, 25.0)
+	muur(mu, xa - 0.6, xa, m - 16.0, m + 16.0, 8.6, 25.0)
+	doos(mu, xv, xa, ya, yb, 24.3, 24.9)
+	var y := ya
+	for k in [-1, 0, 1, 2]:
+		var tot: float = m + k * 14.0 - 2.6 if k < 2 else yb
+		muur(mu, xv, xv + 0.6, y, tot, -0.4, 3.9)
+		doos(pl, xv - 0.35, xv + 0.02, y, tot, -0.4, 1.3)
+		if k < 2:   # deuromlijsting en luifel
+			for d in [-2.6, 2.6]:
+				doos(li, xv - 0.3, xv + 0.7, m + k * 14.0 + d - 0.18, m + k * 14.0 + d + 0.18, 0.65, 3.9)
+			doos(li, xv - 1.9, xv + 0.7, m + k * 14.0 - 3.1, m + k * 14.0 + 3.1, 3.75, 4.0)
+		y = m + k * 14.0 + 2.6
+	# vloer, stoep met treden naar het plein, lambrisering en lijst binnen
+	var v := nieuw()
+	vloer(v, xv - 0.4, xa + 0.2, ya + 0.5, yb - 0.5, 0.65)
+	for i in 3:
+		doos(v, xv - 0.4 - (i + 1) * 0.42, xv - 0.4 - i * 0.42, m - 19.0, m + 19.0, -0.5, 0.43 - i * 0.22)
+	wereld.vloer(xv - 1.75, xv - 0.4, m - 19.0, m + 19.0, -0.24, 0.65)
+	zet("Halvloer", v, mat("marmer", Color(0.60, 0.57, 0.52), 0.22, 0.0))
+	v = nieuw()
+	var dam := nieuw()
+	for i in range(0, 26):
+		for k in range(-10, 11):
+			if (i + k) % 2 == 0:
+				doos(dam, xv + 1.2 + i * 1.1, xv + 1.2 + (i + 0.5) * 1.1, m + k * 2.1 - 0.5, m + k * 2.1 + 0.5, 0.60, 0.653)
+	zet("Haltegels", dam, mat("marmer2", Color(0.27, 0.29, 0.32), 0.25), Vector3.ZERO, false, 90.0)
+	for q in [ya + 0.6, yb - 0.6]:
+		var naar := 1.0 if q < m else -1.0
+		doos(li, xv + 0.6, xa - 0.6, q, q + 0.12 * naar, 0.65, 2.1)
+		doos(li, xv + 0.6, xa - 0.6, q, q + 0.5 * naar, 14.5, 15.3)
+		for i in 6:
+			var px := lerpf(xv + 2.2, xa - 2.2, i / 5.0)
+			muur(li, px - 0.45, px + 0.45, q, q + 0.45 * naar, 0.65, 14.5)
+	# groot vertrekbord boven de doorgang, naam en klok
+	var bx := xa - 0.72
+	doos(v, bx, xa - 0.6, m - 7.2, m + 7.2, 9.3, 17.5)
+	zet("Bordlijst", v, staal())
+	bord("Vertrekbord", "overzicht-%s.jpg" % s["id"], p(bx - 0.03, m, 13.4), 13.8, 7.76, -90.0, 0.95)
+	klok(p(bx + 0.1, m, 20.3), 1.6, -90.0)
+	klok(p(xa + 0.02, m, 11.6), 1.5, 90.0)
+	# kaartjesautomaten langs de zijmuur, banken in het midden
+	var kast := nieuw()
+	for i in 5:
+		var ax := xv + 8.0 + i * 2.2
+		muur(kast, ax - 0.45, ax + 0.45, yb - 1.45, yb - 0.6, 0.65, 2.55)
+		bord("Automaat", "automaat.jpg", p(ax, yb - 1.47, 1.72), 0.62, 0.95, 0.0, 0.9)
+	zet("Automaten", kast, mat("automaat", Color(0.012, 0.137, 0.337), 0.4, 0.2))
+	var banken := []
+	for i in 3:
+		for k in [-1.0, 1.0]:
+			for d in [0.0, PI]:
+				banken.append(Transform3D(Basis(Vector3.UP, d), p(xv + 9.0 + i * 5.0, m + k * 8.0 + (0.32 if d > 0.0 else -0.32), 0.65)))
+			wereld.blok(xv + 8.0 + i * 5.0, xv + 10.0 + i * 5.0, m + k * 8.0 - 0.65, m + k * 8.0 + 0.65, 0.0, 1.5)
+	var st := nieuw()
+	Land.blok(st, Vector3(0, 0.45, 0.05), Vector3(1.9, 0.06, 0.5))
+	Land.blok(st, Vector3(0, 0.8, -0.2), Vector3(1.9, 0.55, 0.06), Basis(Vector3.RIGHT, -0.14))
+	for dx in [-0.8, 0.8]:
+		Land.blok(st, Vector3(dx, 0.22, 0.03), Vector3(0.08, 0.44, 0.45))
+	rij("Halbanken", st, mat("bank", Color(0.46, 0.30, 0.17), 0.7), banken, 200.0)
+	# kroonluchters
+	st = nieuw()
+	var kroon := nieuw()
+	for i in 2:
+		var c := p(lerpf(xv, xa, 0.32 + i * 0.36), m, 0.0)
+		Bov.staaf(st, c + Vector3(0, 24.0, 0), c + Vector3(0, 19.0, 0), 0.05)
+		for k in 16:
+			var a := TAU * k / 16.0
+			var b := TAU * (k + 1) / 16.0
+			Bov.staaf(st, c + Vector3(cos(a) * 2.4, 19.0, sin(a) * 2.4), c + Vector3(cos(b) * 2.4, 19.0, sin(b) * 2.4), 0.09)
+			if k % 4 == 0:
+				Bov.staaf(st, c + Vector3(cos(a) * 2.4, 19.0, sin(a) * 2.4), c + Vector3(0, 21.8, 0), 0.03)
+			Land.buis(kroon, c + Vector3(cos(a) * 2.4, 19.1, sin(a) * 2.4), c + Vector3(cos(a) * 2.4, 19.55, sin(a) * 2.4), 0.10, 0.14, 8)
+		var l := OmniLight3D.new()
+		l.position = c + Vector3(0, 15.0, 0)
+		l.light_color = Color(1.0, 0.94, 0.85)
+		l.light_energy = 3.0
+		l.light_specular = 0.2
+		l.omni_range = 34.0
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 300.0
+		ouder.add_child(l)
+	zet("Kroonluchters", st, mat("messing", Color(0.62, 0.46, 0.20), 0.35, 0.8), Vector3.ZERO, false)
+	zet("Kroonlampen", kroon, lamp(), Vector3.ZERO, false)
 
 
 # ---------- Rutledge Airport en andere grote doorgaande stations ----------
@@ -537,6 +678,7 @@ func luchthaven(s: Dictionary, ps: Array) -> void:
 		var x := x0 + 12.0
 		while x < x1 - 4.0:
 			kol.append(p(x, c, 0.0))
+			wereld.paal(x, c, 0.36)
 			x += 24.0
 		x = x0 + 6.0
 		while x < x1 - 4.0:
@@ -571,19 +713,39 @@ func luchthaven(s: Dictionary, ps: Array) -> void:
 	var fr := nieuw()
 	doos(fr, a, b, laag - 6.0, ty, 9.0, 9.7)
 	doos(fr, a - 0.8, b + 0.8, laag - 6.8, ty, 14.4, 15.1)
+	wereld.vloer(a, b, laag - 6.0, ty, 9.7)
+	wereld.blok(a, b, laag - 6.3, laag - 5.9, 9.0, 14.4)
+	wereld.blok(a, b, ty - 0.4, ty, 9.0, 14.4)
+	var trap: Array = ps.map(func(pr): return (pr["y0"] + pr["y1"]) * 0.5)   # doorgangen naar de trappen
 	for x in [a + 0.2, b - 0.2]:
-		vlak(gl, p(x, laag - 6.0, 9.7), p(x, ty, 9.7), p(x, ty, 14.4), p(x, laag - 6.0, 14.4))
+		y = laag - 6.0
+		while y < ty - 0.01:
+			var e := minf(y + 0.6, ty)
+			var mid := (y + e) * 0.5
+			var open: bool = x > a + 1.0 and trap.any(func(c): return absf(mid - c) < 1.35)
+			var onder := 12.2 if open else 9.7
+			vlak(gl, p(x, y, onder), p(x, e, onder), p(x, e, 14.4), p(x, y, 14.4))
+			if not open:
+				wereld.blok(x - 0.1, x + 0.1, y, e, 9.0, 14.4)
+			y = e
 		y = laag - 6.0
 		while y <= ty:
-			doos(fr, x - 0.09, x + 0.09, y - 0.06, y + 0.06, 9.7, 14.4)
+			if not (x > a + 1.0 and trap.any(func(c): return absf(y - c) < 1.4)):
+				doos(fr, x - 0.09, x + 0.09, y - 0.06, y + 0.06, 9.7, 14.4)
 			y += 2.4
 	for pr in ps:  # trappen en liften naar de perrons
 		var c: float = (pr["y0"] + pr["y1"]) * 0.5
 		doos(fr, a + 3.0, a + 3.8, c - 1.4, c + 1.4, 0.6, 9.0)
 		doos(gl, b - 6.5, b - 3.5, c - 1.5, c + 1.5, 0.65, 9.0)
+		wereld.blok(b - 6.5, b - 3.5, c - 1.5, c + 1.5, 0.0, 9.0)
+		wereld.blok(a + 3.0, a + 3.8, c - 1.4, c + 1.4, 0.0, 9.0)
+		wereld.vloer(b - 0.3, b + 13.2, c - 1.3, c + 1.3, 9.7, 0.65)
+		for d in [-1.36, 1.36]:   # leuningen
+			vlak(gl, p(b, c + d, 9.5), p(b + 13.0, c + d, 0.8), p(b + 13.0, c + d, 1.75), p(b, c + d, 10.6))
+			Bov.staaf(fr, p(b, c + d, 10.6), p(b + 13.0, c + d, 1.75), 0.07)
 		for t in 14:
 			var f := t / 14.0
-			doos(fr, b + f * 13.0, b + (f + 1.0 / 14.0) * 13.0 + 0.1, c - 1.3, c + 1.3, lerpf(8.6, 0.7, f), lerpf(9.1, 1.1, f))
+			doos(fr, b + f * 13.0, b + (f + 1.0 / 14.0) * 13.0 + 0.1, c - 1.3, c + 1.3, lerpf(9.0, 0.35, f + 1.0 / 14.0), lerpf(9.68, 0.68, f + 0.5 / 14.0))
 	zet("Passerelle glas", gl, glas())
 	zet("Passerelle", fr, wit())
 	var midden := (hoog + laag) * 0.5
@@ -599,6 +761,7 @@ func terminal(s: Dictionary, x0: float, x1: float, y0: float) -> void:
 	var fr := nieuw()
 	var bin := nieuw()
 	doos(gl, x0 - 40.0, x1 + 60.0, y0, y1, 0.0, 19.0)
+	wereld.blok(x0 - 40.0, x1 + 60.0, y0, y1, -1.0, 19.0)
 	doos(fr, x0 - 46.0, x1 + 66.0, y0 - 6.0, y1 + 8.0, 19.0, 20.4)
 	doos(fr, x0 - 41.0, x1 + 61.0, y0 - 0.6, y1 + 0.6, -0.4, 0.5)
 	for z in [6.2, 12.4]:
@@ -617,6 +780,7 @@ func terminal(s: Dictionary, x0: float, x1: float, y0: float) -> void:
 	if String(s["naam"]).to_lower().contains("airport") or String(s["naam"]).to_lower().contains("luchthaven"):
 		# verkeerstoren
 		var t := p(x1 - 30.0, y1 + 40.0, 0.0)
+		wereld.paal(x1 - 30.0, y1 + 40.0, 4.0, -1.0, 44.0)
 		var st := nieuw()
 		Land.buis(st, t, t + Vector3(0, 44, 0), 4.2, 3.0, 20)
 		Land.buis(st, t + Vector3(0, 44, 0), t + Vector3(0, 47, 0), 3.0, 6.6, 20)
@@ -666,6 +830,7 @@ func vlinderkap(pr: Dictionary, x0: float, x1: float) -> void:
 	var x := x0 + 5.0
 	while x < x1 - 2.0:
 		kol.append(p(x, c, 0.0))
+		wereld.paal(x, c, 0.18)
 		for d in [-1.9, 1.9]:
 			licht.append(p(x + 5.5, c + d, 4.98))
 		x += 11.0
@@ -691,8 +856,8 @@ func stationsgebouw(s: Dictionary, m: float, y0: float) -> void:
 	var mu := nieuw()
 	var li := nieuw()
 	var dk := nieuw()
-	doos(mu, m - l, m + l, y0, y0 + d, -0.4, h)
-	doos(mu, m - mb, m + mb, y0 - 1.2, y0 + d + 1.2, -0.4, hm)
+	muur(mu, m - l, m + l, y0, y0 + d, -0.4, h)
+	muur(mu, m - mb, m + mb, y0 - 1.2, y0 + d + 1.2, -0.4, hm)
 	doos(li, m - l - 0.2, m + l + 0.2, y0 - 0.2, y0 + d + 0.2, -0.4, 0.9)
 	doos(li, m - l - 0.15, m + l + 0.15, y0 - 0.15, y0 + d + 0.15, h - 0.35, h)
 	# zadeldak langs het spoor, dwarskap op het middendeel
@@ -735,6 +900,6 @@ func stationsgebouw(s: Dictionary, m: float, y0: float) -> void:
 	bord("Gevelbord", "naam-%s.png" % s["id"], p(m, y0 - 1.36, hm - 1.4), bb, bb * 0.11, 0.0, 0.35)
 	bord("Gevelbord", "naam-%s.png" % s["id"], p(m, y0 + d + 1.36, hm - 1.4), bb, bb * 0.11, 180.0, 0.35)
 	var v := nieuw()
-	doos(v, m - l - 8.0, m + l + 8.0, y0 - 5.0, y0 + d + 22.0, -0.5, -0.26)
+	vloer(v, m - l - 8.0, m + l + 8.0, y0 - 5.0, y0 + d + 22.0, -0.26)
 	zet("Stationsplein", v, Land.shader("perron"))
 	vrij.append([m - l - 9.0, m + l + 9.0, y0 - 6.0, y0 + d + 23.0])
