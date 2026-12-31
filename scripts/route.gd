@@ -15,6 +15,16 @@ extends Node3D
 		if is_inside_tree():
 			bouw()
 
+## Vorm van de portalen: A = vakwerk (klassiek), B = slanke stalen balk.
+@export_enum("A vakwerk", "B stalen balk") var portalen := 0:
+	set(v):
+		portalen = v
+		if is_inside_tree():
+			bouw()
+
+const Landschap := preload("res://scripts/landschap.gd")
+const Bovenleiding := preload("res://scripts/bovenleiding.gd")
+
 var R: Dictionary = {}
 var _m := {}
 
@@ -63,9 +73,23 @@ static func blok_t(x: float, y: float, z: float, h: float, lang: float, hoog: fl
 	return Transform3D(Basis(Vector3.UP, h) * Basis.from_scale(Vector3(lang, hoog, breed)), p(x, y, z))
 
 
-func veel(naam: String, mesh: Mesh, ts: Array, m: Material, schaduw := true) -> void:
+func veel(naam: String, mesh: Mesh, ts: Array, m: Material, schaduw := true, tot := 0.0) -> void:
 	if ts.is_empty():
 		return
+	if ts.size() > 2000:  # lange dingen in vakken van 300 m: wat achter je of ver weg ligt, tekent Godot dan niet
+		var per := {}
+		for t: Transform3D in ts:
+			var k := floori(t.origin.x / 300.0)
+			if not per.has(k):
+				per[k] = []
+			per[k].append(t)
+		for k in per:
+			vak(naam, mesh, per[k], m, schaduw, tot)
+		return
+	vak(naam, mesh, ts, m, schaduw, tot)
+
+
+func vak(naam: String, mesh: Mesh, ts: Array, m: Material, schaduw: bool, tot: float) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
@@ -76,6 +100,7 @@ func veel(naam: String, mesh: Mesh, ts: Array, m: Material, schaduw := true) -> 
 	mi.name = naam
 	mi.multimesh = mm
 	mi.material_override = m
+	mi.visibility_range_end = tot
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if schaduw else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	$Gebouwd.add_child(mi)
 
@@ -101,6 +126,21 @@ func tekst(t: String, pos: Vector3, grootte := 1.0, kleur := Color.WHITE) -> Lab
 	l.double_sided = false  # eenzijdig: anders zie je de tekst ook gespiegeld door het bord heen
 	$Gebouwd.add_child(l)
 	return l
+
+
+## Ballastbed van 1 m lang en 1 hoog: boven 3,5 m breed, met schuine kanten naar 5,4 m.
+static func ballastbed() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var q := [Vector3(0, -0.5, -2.7), Vector3(0, 0.5, -1.75), Vector3(0, 0.5, 1.75), Vector3(0, -0.5, 2.7)]
+	for i in 3:
+		var n := Vector3(0, 1, [-0.32, 0.0, 0.32][i]).normalized()
+		var a: Vector3 = q[i] - Vector3(0.5, 0, 0)
+		var b: Vector3 = q[i + 1] - Vector3(0.5, 0, 0)
+		for v in [a, a + Vector3.RIGHT, b, b, a + Vector3.RIGHT, b + Vector3.RIGHT]:
+			st.set_normal(n)
+			st.add_vertex(v)
+	return st.commit()
 
 
 func bouw() -> void:
@@ -133,12 +173,12 @@ func bouw() -> void:
 			var sn := sin(st[2])
 			for o in [-0.7175, 0.7175]:
 				rails.append(blok_t(st[0] - sn * o, st[1] + c * o, 0.08, st[2], st[3] + 0.02, 0.16, 0.07))
-			ballast.append(blok_t(st[0], st[1], -0.28, st[2], st[3] + 0.05, 0.3, 4.4))
+			ballast.append(blok_t(st[0], st[1], -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
 		for st in stukken(s["pts"], 0.6):
 			liggers.append(blok_t(st[0], st[1], -0.06, st[2], 0.26, 0.16, 2.6))
 	veel("Rails", kubus, rails, mat("rail", Color(0.62, 0.63, 0.66), 0.3, 0.9))
-	veel("Dwarsliggers", kubus, liggers, mat("ligger", Color(0.36, 0.34, 0.31)), false)
-	veel("Ballast", kubus, ballast, mat("ballast", Color(0.43, 0.41, 0.38), 1.0), false)
+	veel("Dwarsliggers", kubus, liggers, mat("ligger", Color(0.36, 0.34, 0.31)), false, 1400.0)
+	veel("Ballast", ballastbed(), ballast, Landschap.shader("stenen", {"kleur": Color(0.60, 0.56, 0.51), "roest": 0.6}), false)
 
 	# 2. perrons (eilanden), witte rand en gele lijn, lantaarns en naamborden
 	var palen := []
@@ -148,7 +188,7 @@ func bouw() -> void:
 		var breed: float = pr["y1"] - pr["y0"]
 		var cx: float = (pr["x0"] + pr["x1"]) * 0.5
 		var cy: float = (pr["y0"] + pr["y1"]) * 0.5
-		los("Perron", kubus, blok_t(cx, cy, 0.1, 0.0, lang, 1.1, breed), mat("perron", Color(0.58, 0.57, 0.55), 0.95))
+		los("Perron", kubus, blok_t(cx, cy, 0.1, 0.0, lang, 1.1, breed), Landschap.shader("perron"))
 		for ye in [pr["y0"] + 0.2, pr["y1"] - 0.2]:
 			los("Perronrand", kubus, blok_t(cx, ye, 0.66, 0.0, lang, 0.02, 0.4), mat("rand", Color(0.92, 0.92, 0.9)))
 		for ye in [pr["y0"] + 0.75, pr["y1"] - 0.75]:
@@ -170,24 +210,9 @@ func bouw() -> void:
 	veel("Lantaarnpalen", kubus, palen, mat("paal", Color(0.24, 0.28, 0.35), 0.5, 0.6))
 	veel("Lantaarns", kubus, koppen, mat("lamp", Color(1.0, 0.9, 0.7), 0.4, 0.0, 0.6))
 
-	# 3. bovenleiding: portalen (twee masten en een balk) en rijdraden boven elk spoor
-	var masten := []
-	var balken := []
-	var draden := []
-	for po in R["portalen"]:
-		masten.append(blok_t(po["x"], po["ylinks"], 4.1, 0.0, 0.4, 8.3, 0.4))
-		masten.append(blok_t(po["x"], po["yrechts"], 4.1, 0.0, 0.4, 8.3, 0.4))
-		var zwaar: bool = po["e"] == "3"
-		balken.append(blok_t(po["x"], (po["ylinks"] + po["yrechts"]) * 0.5, 8.0, 0.0, 0.45 if zwaar else 0.35, 0.7 if zwaar else 0.5, po["ylinks"] - po["yrechts"]))
-	var H: float = R.get("rijdraadHoogte", 5.65)
-	for s in R["sporen"]:
-		for st in stukken(s["pts"], 20.0):
-			for dz in [0.0, 1.25]:
-				draden.append(blok_t(st[0], st[1], H + dz, st[2], st[3], 0.03, 0.03))
+	# 3. bovenleiding: portalen, steunen en draden (scripts/bovenleiding.gd)
 	var mast := mat("mast", Color(0.44, 0.47, 0.51), 0.5, 0.6)
-	veel("Masten", kubus, masten, mast)
-	veel("Portaalbalken", kubus, balken, mast)
-	veel("Rijdraden", kubus, draden, mat("draad", Color(0.25, 0.2, 0.16), 0.4, 0.8), false)
+	Bovenleiding.new().bouw($Gebouwd, R, "A" if portalen == 0 else "B")
 
 	# 4. seinen: mast, zwart paneel, drie lampen (groen boven, geel, rood); het beeld uit het bestand
 	var zwart := mat("zwart", Color(0.04, 0.04, 0.05), 0.6)
@@ -219,31 +244,8 @@ func bouw() -> void:
 			var kt := tekst(String(b["tekst"]), p(b["x"] - 0.04, b["y"], 1.2), 0.6, Color.BLACK)
 			kt.rotation.y = -PI / 2
 
-	# 6. land: grond, bomen langs de baan, de stad Rutledge en heuvels in de verte (vaste "toeval", elke keer gelijk)
-	var L: float = R["lengte"]
-	los("Grond", kubus, blok_t(L * 0.5, 0.0, -0.45, 0.0, L + 6000.0, 0.2, 6000.0), mat("gras", Color(0.27, 0.34, 0.2), 1.0))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 151
-	var stammen := []
-	var kronen := []
-	var bx := 500.0
-	while bx < L - 500.0:
-		for kant in [-1.0, 1.0]:
-			var y: float = kant * rng.randf_range(35.0, 140.0)
-			var hoogte := rng.randf_range(7.0, 15.0)
-			stammen.append(blok_t(bx + rng.randf_range(-8, 8), y, hoogte * 0.2, 0.0, 0.4, hoogte * 0.4, 0.4))
-			kronen.append(Transform3D(Basis.from_scale(Vector3(hoogte * 0.45, hoogte * 0.6, hoogte * 0.45)), p(bx, y, hoogte * 0.65)))
-		bx += rng.randf_range(12.0, 30.0)
-	veel("Stammen", kubus, stammen, mat("stam", Color(0.3, 0.22, 0.15)))
-	veel("Kronen", bol, kronen, mat("blad", Color(0.2, 0.32, 0.16), 0.95))
-	var gebouwen := []
-	for i in 60:
-		var h := rng.randf_range(12.0, 70.0)
-		var y := rng.randf_range(110.0, 420.0) * (1.0 if i % 2 == 0 else -1.0)
-		gebouwen.append(blok_t(rng.randf_range(-900.0, 300.0), y, h * 0.5, rng.randf_range(-0.2, 0.2), rng.randf_range(18.0, 36.0), h, rng.randf_range(18.0, 30.0)))
-	veel("Stad", kubus, gebouwen, mat("stad", Color(0.55, 0.57, 0.62), 0.9))
-	var heuvels := []
-	for i in 14:
-		var r := rng.randf_range(300.0, 700.0)
-		heuvels.append(Transform3D(Basis.from_scale(Vector3(r * 2.0, rng.randf_range(80.0, 180.0), r * 2.0)), p(-1500.0 + i * 1300.0, (1.0 if i % 2 == 0 else -1.0) * rng.randf_range(900.0, 1500.0), -20.0)))
-	veel("Heuvels", bol, heuvels, mat("heuvel", Color(0.3, 0.37, 0.27), 1.0), false)
+	# 6. land: bomen, gras, akkers, hekken en de stad (scripts/landschap.gd); vaste "toeval", elke keer gelijk
+	var randen := []
+	for po in R["portalen"]:
+		randen.append([float(po["x"]), float(po["ylinks"]), float(po["yrechts"])])
+	Landschap.new().bouw($Gebouwd, R["lengte"], randen)
