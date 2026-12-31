@@ -33,14 +33,11 @@ b = sum(a * np.sin(2 * np.pi * f * T) for f, a in [(50, .5), (100, 1), (200, .35
 bewaar("cabine", .5 * norm(b) + ruis(S, lambda f: band(f, 170, .8) + .2 * band(f, 900, .8)), .6)
 pi = sum(a * np.sin(2 * np.pi * heel(f, S) * T + 3 * np.sin(2 * np.pi * heel(v, S) * T)) for f, a, v in [(1870, 1, 5), (2460, .55, 6.5), (3120, .3, 4)])
 bewaar("remmen", pi * (.6 + .4 * np.sin(2 * np.pi * 1.5 * T)) + 1.1 * ruis(S, lambda f: band(f, 1500, .7)), .6)
-# vogels in de ochtend: losse fluitjes, sommige herhaald
-S2 = 12.0; vog = np.zeros(int(S2 * SR))
+# hier stonden de vogels; de toevalsgetallen worden nog wel getrokken, zodat alle geluiden hierna precies gelijk blijven
 for _ in range(26):
-    f0 = r.uniform(2300, 5200); n = r.integers(2, 6); st = r.uniform(0, S2 - 1.6); kr = r.uniform(-900, 900); a = r.uniform(.15, 1)
-    for k in range(n):
-        d = r.uniform(.05, .13); q = t(d); fl = np.sin(2 * np.pi * (f0 * q + kr * q ** 2 / (2 * d)) + 2.2 * np.sin(2 * np.pi * 28 * q)) * np.sin(np.pi * q / d) ** 2
-        i = int((st + k * d * 1.7) * SR); vog[i:i + len(fl)] += a * fl
-bewaar("vogels", vog + .012 * ruis(S2, lambda f: band(f, 700, 1.0)), .6)
+    r.uniform(2300, 5200); n = r.integers(2, 6); r.uniform(0, 10.4); r.uniform(-900, 900); r.uniform(.15, 1)
+    for k in range(n): r.uniform(.05, .13)
+r.random(len(np.fft.rfftfreq(int(12.0 * SR), 1 / SR)))
 
 # --- losse geluiden ---
 q = t(1.5); sis = ruis(1.5, lambda f: band(f, 4200, .7) + .3 * band(f, 1200, .6))
@@ -89,3 +86,38 @@ bewaar("geroezemoes", norm(hal) + .25 * ruis(S3, lambda f: band(f, 260, .9)), .5
 bewaar("deur_piep", np.concatenate([np.concatenate([toon(1480, .11), np.zeros(int(.13 * SR))]) for _ in range(6)]), .4)
 bewaar("deur_knop", toon(990, .09), .35)
 q = t(4.0); bewaar("koppeling", ruis(4.0, lambda f: band(f, 1900, .9)) * (np.exp(-((q - .35) / .3) ** 2) + .55 * np.exp(-((q - 3.1) / .45) ** 2)) * .6 + np.sin(2 * np.pi * (70 + 14 * q) * q) * .22 * np.minimum(np.minimum(q / .3, 1), np.maximum(0, 3.6 - q)) * (q < 3.6) + (np.sin(2 * np.pi * 62 * q) + .5 * ruis(4.0, lambda f: band(f, 700, .8))) * np.exp(-np.maximum(0, q - 3.62) * 16) * (q > 3.62), .6)
+
+
+# --- achtergrond per plek (scripts/geluid.gd, omgeving()): stad, werkplaats, open veld, nacht. Eigen toeval, geen opnames. ---
+r = np.random.default_rng(2026)
+def deining(sec, n, laag, hoog):
+    """Langzaam, onregelmatig op en neer (herhaalt naadloos)."""
+    q = np.arange(int(sec * SR)) / sec / SR; x = sum(r.uniform(.4, 1) / k ** .5 * np.sin(2 * np.pi * k * q + r.uniform(0, 6.28)) for k in range(1, n))
+    x = (x - x.min()) / (x.max() - x.min()); return laag + (hoog - laag) * x
+def galm(x, sec, uitdoven, dof):
+    """Galm die rond de lus heen loopt."""
+    N = len(x); na = np.zeros(N); L = min(N, int(sec * SR)); na[:L] = r.standard_normal(L) * np.exp(-np.arange(L) / SR * uitdoven) * .05; na[0] += 1
+    f = np.fft.rfftfreq(N, 1 / SR); return np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(na) / (1 + (f / dof) ** 2 * .3), N)
+S = 23.0; x = ruis(S, lambda f: band(f, 95, .7) + .25 * band(f, 330, .6)) * deining(S, 7, .7, 1)
+for _ in range(5):       # een auto of bus die ver weg voorbijkomt
+    m0 = r.uniform(0, S); b = r.uniform(1.6, 3.2); d = (np.arange(len(x)) / SR - m0 + S / 2) % S - S / 2
+    x += ruis(S, lambda f: band(f, r.uniform(280, 520), .55)) * np.exp(-(d / b) ** 2) * r.uniform(.25, .6)
+bewaar("stad", x, .6)
+S = 19.0; T = np.arange(int(S * SR)) / SR
+x = sum(a * np.sin(2 * np.pi * heel(f, S) * T + f) for f, a in [(50, .5), (100, .8), (150, .2), (200, .3)]) * .5 + ruis(S, lambda f: band(f, 210, .7) + .22 * band(f, 850, .7)) * deining(S, 5, .85, 1)
+bewaar("werkplaats", x, .5)
+S = 29.0; bewaar("veld", ruis(S, lambda f: band(f, 260, .8)) * deining(S, 9, .25, 1) + .30 * ruis(S, lambda f: band(f, 3000, .55)) * deining(S, 11, .05, 1) ** 2, .55)
+S = 17.0; T = np.arange(int(S * SR)) / SR; x = np.zeros(len(T))
+for _ in range(14):      # krekels: ver weg, wazig, geen losse fluitjes
+    f0 = r.uniform(3600, 4500); puls = heel(r.uniform(15, 24), S); rits = heel(r.uniform(.5, .9), S)
+    x += ruis(S, lambda f: np.exp(-((f - f0) / 45) ** 2)) * (.5 + .5 * np.sin(2 * np.pi * puls * T)) * np.clip(np.sin(2 * np.pi * rits * T + r.uniform(0, 6)) + .4, 0, 1) * r.uniform(.2, 1)
+bewaar("krekels", x + .5 * ruis(S, lambda f: band(f, 230, .8)), .4)
+def klink(sec, tonen, uit, aanslag, hit=.4):
+    q = t(sec); x = sum(a * np.sin(2 * np.pi * f * q + r.uniform(0, 6)) * np.exp(-q * uit * (1 + i * .35)) for i, (f, a) in enumerate(tonen))
+    x = x + ruis(sec, lambda f: band(f, aanslag, .7)) * np.exp(-q * 120) * hit; x[-int(.02 * SR):] *= np.linspace(1, 0, int(.02 * SR)); return x
+def ruimte(x, extra=1.6):
+    y = np.concatenate([x, np.zeros(int(extra * SR))]); y = galm(y, 1.6, 3.2, 1800); y[-int(.1 * SR):] *= np.linspace(1, 0, int(.1 * SR)); return y
+bewaar("werk_1", ruimte(klink(.7, [(1130, 1), (1790, .5), (2870, .3)], 9, 2600)), .6)                       # sleutel die neergelegd wordt
+bewaar("werk_2", ruimte(np.concatenate([klink(.16, [(420, 1), (980, .5)], 30, 1500) * a for a in (.7, 1, .85)])), .6)      # drie tikken met een hamer
+q = t(.75); bewaar("werk_3", ruimte(ruis(.75, lambda f: band(f, 1300, .6)) * (.5 + .5 * np.sign(np.sin(2 * np.pi * 27 * q))) * np.minimum(np.minimum(q / .05, 1), (.75 - q) / .08) + .5 * np.sin(2 * np.pi * 190 * q) * np.minimum((.75 - q) / .08, 1)), .5)      # slagmoersleutel
+bewaar("werk_4", ruimte(klink(.9, [(74, 1.2), (151, .6), (310, .25)], 7, 500, .6)), .6)                      # iets zwaars op de vloer

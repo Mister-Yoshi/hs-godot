@@ -41,7 +41,7 @@ Zonder internet of zonder de add-on blijft de scène gewoon staan, met een meldi
 ## Cabine en geluid
 De cabine is die van de Nimbus op de site. `scripts/cabine.gd` brengt hem tot leven: het beeld van de echte DMI staat op het DMI-scherm, ook als je rondkijkt of door de cabine loopt (de pagina draait in een hoekje van het venster en stuurt 15 keer per seconde haar beeld; klik op het scherm = tikken, **V** = groot in beeld), de tractiehendel beweegt mee, het gele lampje knippert als je moet bevestigen, en het linkerscherm toont de stand van de trein.
 
-`scripts/geluid.gd` speelt rollen, wind, motor, remmen, deuren, wissels, hoorn en vogels. De geluiden zijn berekend met `python3 tools/geluid.py`: geen opnames. De signalen van de DMI komen uit de DMI zelf.
+`scripts/geluid.gd` speelt rollen, wind, motor, remmen, deuren, wissels en de hoorn. Elke plek heeft een eigen achtergrond (`omgeving()`): geroezemoes in de hal, zacht stadsgeluid op het station, gebrom en gereedschap in het Technicentre, wind op open baan en 's nachts heel zacht krekels. **G** zet al het geluid uit. De geluiden zijn berekend met `python3 tools/geluid.py`: geen opnames. De signalen van de DMI komen uit de DMI zelf.
 
 ## Drie ritten
 | Scène | Rit | Bovenleiding |

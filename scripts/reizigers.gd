@@ -106,7 +106,7 @@ func bouw(S, s: Dictionary, ps: Array, hal_: Dictionary, zitplekken: Array, druk
 		a.position = Vector3((hal["xv"] + hal["xa"]) * 0.5 + 6.0, 5.0, -hal["m"])
 		a.unit_size = 16.0
 		a.max_distance = 170.0
-		a.volume_db = -17.0
+		a.volume_db = -13.0
 		a.autoplay = true
 		add_child(a)
 

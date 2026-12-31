@@ -42,8 +42,10 @@ func _initialize():
 	# geluid: volgt snelheid en hendel
 	var g = n.get_node("Geluid")
 	var stil = g.meng(0.0, 0, true, 0.0); var hard = g.meng(300.0, 100, true, 0.0)
-	ok(stil.rollen[0] == 0.0 and stil.motor[0] == 0.0 and stil.vogels[0] > 0.0, "stilstand: geen rol- of motorgeluid, wel vogels")
-	ok(hard.rollen[0] > 0.5 and hard.wind[0] > 0.3 and hard.motor[1] > stil.motor[1] and hard.vogels[0] == 0.0, "300 km/h: rollen, wind en een hogere motortoon")
+	ok(stil.rollen[0] == 0.0 and stil.motor[0] == 0.0, "stilstand: geen rol- of motorgeluid")
+	ok(hard.rollen[0] > 0.5 and hard.wind[0] > 0.3 and hard.motor[1] > stil.motor[1], "300 km/h: rollen, wind en een hogere motortoon")
+	var pe = g.omgeving(1.0, 0.0, 0.0, 0.0, 1.0); var ha = g.omgeving(1.0, 1.0, 0.0, 0.0, 1.0); var we = g.omgeving(0.0, 0.0, 1.0, 1.0, 1.0); var ve = g.omgeving(0.0, 0.0, 0.0, 0.0, 1.0); var na = g.omgeving(0.0, 0.0, 0.0, 1.0, 1.0)
+	ok(pe.stad[0] > 0.2 and pe.veld[0] == 0.0 and ha.stad[0] == 0.0 and we.werkplaats[0] > 0.2 and we.veld[0] == 0.0 and we.krekels[0] == 0.0, "elke plek zijn eigen geluid: station, hal, werkplaats"); ok(ve.veld[0] > 0.1 and ve.krekels[0] == 0.0 and na.krekels[0] > 0.0 and na.krekels[0] < 0.06, "open baan: wind, en alleen 's nachts heel zacht krekels"); ok(not g.lus.has("vogels") and not FileAccess.file_exists("res://geluid/vogels.wav"), "geen vogels meer")
 	ok(g.meng(12.0, -60, true, 0.0).remmen[0] > 0.1 and g.meng(80.0, -60, true, 0.0).remmen[0] == 0.0, "remmen piepen alleen vlak voor stilstand")
 	ok(g._wissels.size() == 10, "tikken op de wissels van vertrek en aankomst")
 	var c = n.get_node("Trein/Cabine"); var vak: Rect2 = c.dmi_vak(); var vp = root.get_visible_rect().size

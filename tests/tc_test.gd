@@ -61,6 +61,8 @@ func _initialize():
 	var W = ro.stroom.wereld; ok(absf(W.hoogte(1650.0, -49.5, 0.3) - 0.10) < 0.01 and W.vast(1650.0, YR_(), 0.1), "werkvloer en muren in de werkplaats"); ok(W.vast(1650.0, -39.0, 0.1), "een geparkeerde trein houdt je tegen")
 	ok(w.parkeer.nimbus_bij(1650.0, -42.0) == 4 and w.parkeer.nimbus_bij(1650.0, -49.5) == 0, "bij spoor 4 staat een Nimbus")
 	var oud = w.stel; ok(w.neem_stel(4) and w.stel == 3 and w.vloot[3] == ["nimbus", oud] and not w.vloot.has(4) and w.sp == 4, "gewisseld: je rijdt nu Nimbus %02d, de oude staat op spoor 3" % w.stel); ok(absf(t.global_position.distance_to(ro.punt(r.pos, -39.0, 0.16).origin)) < 0.01, "jouw trein staat op spoor 4")
+	var gl = n.get_node("Geluid"); l.te_voet = true; l.plek = Vector3(1650.0, -42.0, 0.1); ok(gl._plek()["tc"] == 1.0, "in de werkplaats hoor je de werkplaats"); l.plek = Vector3(-330.0, -2.0, 0.65); var pk = gl._plek(); l.plek = Vector3(-355.0, -2.0, 0.65); var ph = gl._plek(); l.te_voet = false
+	ok(pk["tc"] == 0.0 and pk["station"] == 1.0 and ph["hal"] > 0.9 and gl._wissels.size() >= 2, "op het station en in de hal %s %s, wissels op jouw spoor: %d" % [pk, ph, gl._wissels.size()])
 	# ---- naar perron 13
 	w.scherm.kies = "s2"; w.spoor_keus = 13; ok(w.sporen("s2").size() == 16 and w.vraag("s2"), "alle 16 perrons te kiezen: " + w.log[-1][1]); w._process(3.0); ok(w.wacht_kop, "eerst kopmaken: " + w.log[-1][1])
 	w.neem_plaats(8); ok(w.vrij() and t.voor == 8, "andere cabine: " + w.log[-1][1]); m = start.call(); ok(m["rang"]["van"] == "Technicentre Rutledge", "de DMI krijgt de rit terug"); var p0: float = r.pos

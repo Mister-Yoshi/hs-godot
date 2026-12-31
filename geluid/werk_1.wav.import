@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dlbw4170h0dll"
-path="res://.godot/imported/vogels.wav-9905c6d4b7dd91573c7c41448d78a468.sample"
+uid="uid://gikd6kv7vhjn"
+path="res://.godot/imported/werk_1.wav-0898b7225866fe7f00817ba38b649709.sample"
 
 [deps]
 
-source_file="res://geluid/vogels.wav"
-dest_files=["res://.godot/imported/vogels.wav-9905c6d4b7dd91573c7c41448d78a468.sample"]
+source_file="res://geluid/werk_1.wav"
+dest_files=["res://.godot/imported/werk_1.wav-0898b7225866fe7f00817ba38b649709.sample"]
 
 [params]
 
