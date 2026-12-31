@@ -6,6 +6,7 @@ extends Node
 ## Brug: de DMI stuurt elk bericht als JSON-tekst naar window.ipc.postMessage, dat Godot WRY in de pagina zet
 ## (zie HS_DMI.html, h3Say); het komt hier binnen als het signaal ipc_message. Terug gaat het via window.postMessage.
 
+const Gewest := preload("res://scripts/gewest.gd")
 var dmi_url := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
 
 @export_file("*.json") var route_bestand := "res://data/route-rutledge-centraal-rutledge-airport.json"
@@ -78,6 +79,7 @@ var haltes: Array = []       # [{naam, id, sp, x}]: alle stops van de rit
 var halte := 1               # nummer van de volgende halte
 var vanaf := 0.0             # plek waar de DMI is begonnen (het laatste station); de DMI telt vanaf daar
 var begin_bij := 0.0         # meters na dat station (0 = aan het perron)
+var scheef := 0.0            # zoveel verder dan het midden van het perron sta je bij het begin
 var verstuurd: Array[String] = []  # voor de test: wat er naar de DMI ging
 var _gezocht := false
 
@@ -138,6 +140,7 @@ func zet_rit(R: Dictionary) -> void:
 	lijn = R["lijn"]["label"]
 	vanaf = float(haltes[0]["x"])
 	begin_bij = 0.0
+	scheef = 0.0
 	_naar_halte(1)
 
 
@@ -227,6 +230,19 @@ func lees_route() -> bool:
 	return true
 
 
+## Waar moet je stoppen? Voor het uitrijsein aan het eind van het perron (rood tot je verder mag); in een kopstation voor het stootjuk.
+func stopsein() -> float:
+	var h: Dictionary = haltes[halte]
+	if h.has("stop"):
+		return h["stop"]
+	return float(h["x"]) + (Gewest.SEIN if is_nan(h.get("eind_na", NAN)) else float(h["eind_na"]) - 1.5)
+
+
+## Staat de hele trein langs het perron?
+func langs_perron(p: float, h: Dictionary) -> bool:
+	return p > float(h["x"]) - 316.0 + lang() - 1.0
+
+
 ## De volgende stop is halte nummer i.
 func _naar_halte(i: int) -> void:
 	halte = i
@@ -270,10 +286,13 @@ func _bericht() -> Dictionary:
 		if g.get("rang", false):          # rangeren: geen lijn uit HS Net, de DMI rijdt in stand SH
 			return {"hs3d": "start", "rang": {"len": stopbord - kopmaat() - vanaf, "van": haltes[0]["naam"], "naar": haltes[1]["naam"]}, "train": "nimbus", "lang": taal}
 		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"].map(func(z): return {"a": z["a"] - kopmaat(), "b": z["b"] + kopmaat(), "v": z["v"]}), "lang": taal}
-		if g["line"] == null:             # geen lijn stopt op allebei: de DMI neemt het baanvak zelf uit HS Net
+		if g["line"] == null:             # geen lijn stopt op allebei, of je rijdt ergens door: de DMI neemt de baanvakken zelf uit HS Net
 			b["vrij"] = 1
-		if begin_bij > 0.5:
-			b["at"] = begin_bij
+			if g.has("pad"):
+				b["pad"] = g["pad"]
+		b["ruim"] = [maxf(5.0, 215.0 - lang() * 0.5), maxf(5.0, Gewest.SEIN - kopmaat())]      # overal langs het perron, tot het sein
+		if absf(begin_bij + scheef) > 0.5:
+			b["at"] = begin_bij + scheef
 		return b
 	var m := start_bericht.duplicate(true)
 	if halte > 1:
@@ -282,6 +301,20 @@ func _bericht() -> Dictionary:
 	if begin_bij > 0.0:
 		m["at"] = begin_bij
 	return m
+
+
+## Aankomst: stoppen langs het perron, voor het rode uitrijsein. true = het gaat mis (rood sein voorbij).
+func _bij_perron() -> bool:
+	var h: Dictionary = haltes[halte]
+	if pos > stopsein() + 0.5 and (is_nan(h.get("eind_na", NAN)) or v > 3.0):
+		hendel = -100
+		stuur({"hs3d": "lv", "lv": -1.0})
+		fase = Fase.VOORBIJ
+		zeg("ROOD SEIN VOORBIJ. Volle rem. Sta je stil: R = opnieuw vanaf %s" % van)
+		return true
+	if v < 0.5 and stopbord - pos < 700.0 and dmi_pos > 50.0 and not langs_perron(pos, h):
+		zeg("Nog niet langs het perron: rijd nog %d m door, het sein staat over %d m" % [ceili(float(h["x"]) - 316.0 + lang() - pos), roundi(stopsein() - pos)])
+	return false
 
 
 ## Het Technicentre in: geen stopbord, maar seinen. Sta je stil, vrij van de wissels en voor het rode sein, dan is de trein binnen.
@@ -319,6 +352,7 @@ func spring() -> bool:
 		return false
 	vanaf = float(haltes[halte - 1]["x"])
 	begin_bij = stopbord - kopmaat() - sprong() - vanaf
+	scheef = 0.0
 	var over := vanaf + kopmaat() + begin_bij - pos
 	start()
 	if rijweg:
@@ -457,10 +491,10 @@ func bericht(json: String) -> void:
 				zeg("Geen lijn tussen %s en %s in het HS Net van de DMI (%s)" % [start_bericht["from"], start_bericht["to"], m.get("info", "")])
 		"route":
 			var stops: Array = m.get("stops", [])
-			if stops.size() and haltes.size() == 2:
+			if stops.size() and haltes.size() == 2 and not rijweg:
 				stopbord = float(stops[-1]["pos"])
 			fase = Fase.INSTAPPEN
-			pos = vanaf + kopmaat() + begin_bij
+			pos = vanaf + kopmaat() + begin_bij + scheef
 			zet_trein(pos)
 			if rijweg:
 				rijweg.klaar_voor_vertrek()
@@ -475,6 +509,8 @@ func bericht(json: String) -> void:
 			pos = vanaf + kopmaat() + dmi_pos
 			if haltes[halte].has("stop"):
 				pos = minf(pos, stopbord + 6.0)      # verder dan het stootjuk kan niet
+			elif rijweg and not is_nan(haltes[halte].get("eind_na", NAN)):
+				pos = minf(pos, stopsein() + 1.0)
 			v = float(m.get("v", 0.0))
 			pp = float(m.get("pp", 0.0))
 			niveau = String(m.get("lvl", ""))
@@ -497,6 +533,8 @@ func bericht(json: String) -> void:
 				return
 			if rijweg:
 				rijweg.rijdt()
+				if fase == Fase.RIJDEN and op and not haltes[halte].has("stop") and _bij_perron():
+					return
 			if fase == Fase.RIJDEN and not rijweg and op and not laatste and v < 0.5 and pos >= stopbord - 40.0:
 				# tussenstop: de DMI wacht hier ook; wij houden de trein vast tot het vertrek
 				var af := pos - stopbord
@@ -577,6 +615,7 @@ func _unhandled_input(e: InputEvent) -> void:
 						return
 					vanaf = float(haltes[halte - 1]["x"])
 					begin_bij = 0.0
+					stuur({"hs3d": "hold", "on": 1})
 				elif haltes.size() > 2:        # terug naar het laatste station
 					if fase == Fase.AANGEKOMEN and halte == haltes.size() - 1:
 						_naar_halte(1)

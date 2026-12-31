@@ -68,7 +68,7 @@ func _initialize():
 	ok(w.plaats == "qmx50o550" and r.halte == 2 and w.vrij() and w.log[-1][1].contains("Adlersbrunn Centraal"), "Rutledge Airport: " + w.log[-1][1])
 	m = laatste_start.call(); ok(m["from"] == "qmx50o550" and m["to"] == "s7" and m["lim"][0]["v"] == 80, "de DMI krijgt de HSL als volgend stuk, wissels van het station 80")
 	ro.stroom._ruim(); ro.stroom.meteen(); r.bericht('{"hs3d":"route","stops":[]}'); toets(r, KEY_ENTER); r._process(2.6)
-	st.call(2900.0, 130.0); ok(w.radio_moet == "Rutledge", "bij het station nog Rutledge"); st.call(3100.0, 130.0); ok(absf(r.pos - 17771.49) < 0.1 and w.radio == "Rutledge" and w.radio_moet == "HSL" and r.melding.text.contains("RADIOWISSEL"), "HSL op: " + r.melding.text)
+	st.call(2900.0, 130.0); ok(w.radio_moet == "Rutledge", "bij het station nog Rutledge"); st.call(3100.0, 130.0); ok(absf(r.pos - 17775.49) < 0.1 and w.radio == "Rutledge" and w.radio_moet == "HSL" and r.melding.text.contains("RADIOWISSEL"), "HSL op: " + r.melding.text)
 	toets(r, KEY_T); toets(r, KEY_ENTER); antwoord.call(); ok(w.radio == "HSL" and w.log[-1][1].contains("Welkom op de HSL"), w.log[-1][1]); toets(r, KEY_T)
 	st.call(20000.0, 450.0); ro.stroom._ruim(); ro.stroom.meteen(); var soort := {}
 	for d in ro.stroom.stukken.values():

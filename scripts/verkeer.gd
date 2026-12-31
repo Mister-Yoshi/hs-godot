@@ -173,6 +173,8 @@ static func _spoor(s: Dictionary, sp: int) -> int:
 ## Een trein die niet stopt, rijdt over het spoor dat het dichtst bij de doorgaande lijn ligt.
 static func _door(s: Dictionary, d: int) -> float:
 	var m: float = Gewest.MAIN[0 if d > 0 else 1]
+	if s["door"]:
+		return m
 	var best := INF
 	for k in s["ys"].size():
 		if k + 1 != int(s["sp"]) and absf(s["ys"][k] - m) < absf(best - m):
@@ -762,6 +764,11 @@ func _seinen() -> void:
 			d = s["d"]
 		if sp > 0:
 			wil[[i, sp, d < 0]] = true
+		for z in ([] if s["soort"] == "staat" else ([[s["i"], s["y0"]]] if s["soort"] != "vak" else [[s["i"], s["y0"]], [s["j"], s["y1"]]])):      # rijdt door over het middenspoor
+			var h: Dictionary = R["stations"][z[0]]
+			var tot: float = (h["x"] - HALF - t["x"]) * s["d"]
+			if h["door"] and absf(z[1] - Gewest.MAIN[0 if s["d"] > 0 else 1]) < 0.1 and tot > -230.0 and tot < 2600.0 and t["tempo"] > 0.5:
+				wil[[z[0], 0, s["d"] < 0]] = true
 	for k in wil:
 		if not stroom.groen.get(k, false):
 			stroom.sein(k, true)

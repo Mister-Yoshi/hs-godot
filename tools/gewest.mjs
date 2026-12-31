@@ -22,6 +22,8 @@ const lijn = (a, b) => { const C = []; N.ln.forEach((l) => { if (l.bus) return; 
 const vrij = (a, b) => ({ line: null, dir: 1, label: "Vrije rit", van: a < b ? 1 : 2, naar: a < b ? 1 : 2, min: null });
 const vakken = []; N.sp.forEach((g) => { if (!IN.has(g.a) || !IN.has(g.b)) return; const A = H.st(g.a), B = H.st(g.b), h = lijn(g.a, g.b), t = lijn(g.b, g.a); if (!h || !t) console.log("· geen lijn die op allebei stopt, dus een vrije rit: " + A.n + " – " + B.n);
   const hsl = g.t === "hsl", len = H.km(A, B) * 1000; vakken.push({ a: g.a, b: g.b, len: r2(len), v: +g.v || (hsl ? 300 : 160), e: g.e || (hsl ? "25" : "3"), p: g.p || (hsl ? "hcts" : "htc"), hsl, heen: h || vrij(g.a, g.b), terug: t || vrij(g.b, g.a) }); });
+/* stations met doorrijsporen in het midden (zoals Noorderkempen): IC's en HST's rijden daar zonder stop met baanvaksnelheid langs de perrons */
+const DOOR = ["qmxpcuq0p", "qmxy0yscb"].filter((id) => IN.has(id));
 /* Technicentre: ligt naast de baan achter de wisselstraat van dit station (scripts/gewest.gd) */
 const TC = { station: "s2", naam: "Technicentre Rutledge" };
 /* aan welke kant van het station komt een baanvak binnen? Een lijn die er doorheen rijdt, gaat aan de ene kant in en de andere uit */
@@ -38,7 +40,11 @@ const heel = JSON.parse(JSON.stringify(N)), weg = new Set(vakken.map((v) => key(
 const routes = {}; stations.forEach((a) => stations.forEach((b) => { if (a.id === b.id) return; const r = H.route(a.id, b.id); if (r && r.path.every((x) => IN.has(x))) routes[a.id + ">" + b.id] = r.path; }));
 /* seinbeelden van de DMI (HTC) bij elke snelheid die voorkomt */
 const cab = {}; [40, 80, 100, DMI.htcv, 160, ...vakken.map((v) => v.v)].forEach((v) => { const c = DMI.cabFor(Math.min(v, 450)); cab[v] = { beeld: c.c, cijfer: c.t }; });
-fs.writeFileSync(UIT, JSON.stringify({ versie: 1, gemaakt: new Date().toISOString(), gewest: GW, begin: { station: "s2", spoor: 8 }, dmiUrl: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", technicentre: IN.has(TC.station) ? { station: TC.station, naam: TC.naam } : null, spanningsloos: DMI.spanningsloos, hslz: DMI.hslz, htcv: DMI.htcv, stations, vakken, routes, cab }));
+const G = { versie: 1, gemaakt: new Date().toISOString(), gewest: GW, begin: { station: "s2", spoor: 8 }, dmiUrl: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", doorrij: DOOR, technicentre: IN.has(TC.station) ? { station: TC.station, naam: TC.naam } : null, spanningsloos: DMI.spanningsloos, hslz: DMI.hslz, htcv: DMI.htcv, stations, vakken, routes, cab };
+/* de kaart (tools/kaart.py) blijft geldig zolang de stations en lengtes gelijk zijn */
+if (fs.existsSync(UIT)) { const O = JSON.parse(fs.readFileSync(UIT, "utf8")), ov = (v) => (O.vakken || []).find((w) => w.a === v.a && w.b === v.b && w.len === v.len && w.hsl === v.hsl && w.tak), os = (s) => (O.stations || []).find((w) => w.id === s.id && w.plek && JSON.stringify(w.kant) === JSON.stringify(s.kant));
+  if (O.kaart && vakken.every(ov) && stations.every(os)) { vakken.forEach((v) => { const o = ov(v); v.bogen = o.bogen; v.tak = o.tak; v.af = o.af; }); stations.forEach((s) => (s.plek = os(s).plek)); G.kaart = O.kaart; console.log("✓ kaart overgenomen: kaart.py is niet nodig"); } else console.log("· de kaart is veranderd: draai python3 tools/kaart.py"); }
+fs.writeFileSync(UIT, JSON.stringify(G));
 console.log("✓ " + UIT + ": " + stations.length + " stations, " + vakken.length + " baanvakken, " + Math.round(vakken.reduce((q, v) => q + v.len, 0) / 1000) + " km, " + Object.keys(routes).length + " routes");
 /* verkeer: alle treinen van HS Net op één dag die door het gewest rijden (HS.net.trips), met hun sporen en tijden (minuten na middernacht).
    Knoop: [station, aankomst, vertrek, spoor]; spoor 0 = rijdt door. Waar een trein het gewest in- of uitgaat staat null. */

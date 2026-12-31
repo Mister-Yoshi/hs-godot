@@ -136,6 +136,12 @@ func _kaart() -> void:
 	if baas.actief and not baas.wacht_kop and baas.rijden.haltes.size() > baas.rijden.halte:   # hier rijdt de trein
 		var a: Dictionary = baas.rijden.haltes[baas.rijden.halte - 1]
 		var e: Dictionary = baas.rijden.haltes[baas.rijden.halte]
+		for h in baas.route.R["stations"]:           # ook waar je doorrijdt
+			if a["id"] != "tc" and e["id"] != "tc":
+				if h["x"] <= baas.rijden.pos and h["x"] > a["x"]:
+					a = h
+				elif h["x"] > baas.rijden.pos and h["x"] < e["x"]:
+					e = h
 		var t := clampf((baas.rijden.pos - a["x"]) / (e["x"] - a["x"]), 0.0, 1.0)
 		var q := _plek(a["id"]).lerp(_plek(e["id"]), t)
 		draw_circle(q, 13.0, Color("040a1c"))

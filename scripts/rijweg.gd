@@ -335,7 +335,8 @@ func _volgend_deel() -> void:
 	var x0: float = R["haltes"][0]["x"] if R.has("haltes") else 0.0
 	route.nieuwe_rit(R, x0 + af + rijden.kopmaat())
 	rijden.zet_rit(R)
-	rijden.vanaf = x0 + af
+	rijden.vanaf = x0 + (af if R.has("rang") else 0.0)
+	rijden.scheef = 0.0 if R.has("rang") else af
 	rijden.pos = x0 + af + rijden.kopmaat()
 	rijden.zet_trein(rijden.pos)
 	_verkeer()
@@ -360,7 +361,12 @@ func _sein(i: int, aan: bool) -> void:
 		route.stroom.sein([100, int(rijden.haltes[i]["sp"]), not rijden.haltes[i]["om"]], aan)
 		_sein_aan = i if aan else -1
 		return
-	route.stroom.sein(i, aan)
+	var S: Array = route.R["stations"]
+	var k: int = rijden.haltes[i]["i"]
+	route.stroom.sein(k, aan)
+	while k + 1 < S.size() and S[k + 1]["rijdt_door"]:      # waar je doorrijdt, staat het sein ook op groen
+		k += 1
+		route.stroom.sein(k, aan)
 	_sein_aan = i if aan else -1
 
 
@@ -393,7 +399,11 @@ func rijdt() -> void:
 	var i: int = rijden.halte - 1
 	var weg: float = rijden.pos - rijden.haltes[i]["x"]
 	if _sein_aan == i and weg > 130.0 + rijden.lang():
-		_sein(i, false)
+		route.stroom.sein(rijden.haltes[i].get("i", i), false) if rijden.haltes[i]["id"] != "tc" else _sein(i, false)
+		_sein_aan = -1
+	for q in route.R["stations"]:
+		if q.get("rijdt_door", false) and rijden.pos > q["x"] + 130.0 + rijden.lang() and route.stroom.groen.get(int(q["i"]), false):
+			route.stroom.sein(int(q["i"]), false)
 	# radiowissel: bij het GSM-R-bord, 1 km voor de grens met de HSL, begint het gebied van de andere verkeersleiding
 	var stuk: Dictionary = rijden.rit["legs"][i]
 	var hoort: String = "HSL" if stuk["z"] > 0.0 and weg > stuk["z"] - 1000.0 and weg < stuk["len"] - stuk["z"] - 1000.0 else String(g.D["gewest"])
@@ -424,7 +434,8 @@ func aangekomen(af: float) -> void:
 	sp = int(h["sp"])
 	# vaste ligging: rijd je vooruit door dit station (niet om), dan wijst de voorkant naar +1
 	kop1 = (-1 if h["om"] else 1) * (1 if trein.voor == 1 else -1)
-	var stop := "%s, spoor %d, %+.1f m van het stopbord.%s" % [h["naam"], sp, af, " Netjes gestopt!" if absf(af) <= 20.0 else ""]
+	var over: float = rijden.stopsein() - rijden.pos
+	var stop := "%s, spoor %d. Gestopt %d m voor het %s.%s" % [h["naam"], sp, roundi(maxf(0.0, over)), "sein" if is_nan(h.get("eind_na", NAN)) else "stootjuk", " Netjes!" if over < 30.0 or absf(af) <= 20.0 else ""]
 	if h["id"] == "tc":           # geen stopbord in het Technicentre
 		stop = "%s, spoor %d. Je staat vrij van de wissels." % [h["naam"], sp]
 	_stop = stop + " " if h["id"] != "tc" else ""
@@ -432,7 +443,8 @@ func aangekomen(af: float) -> void:
 	rijden.stuur({"hs3d": "lv", "lv": 0.0})
 	if rijden.halte < rijden.haltes.size() - 1:
 		rijden._naar_halte(rijden.halte + 1)
-		rijden.vanaf = rijden.pos - rijden.kopmaat()
+		rijden.vanaf = float(h["x"])
+		rijden.scheef = rijden.pos - rijden.kopmaat() - rijden.vanaf
 		rijden.begin_bij = 0.0
 		rijden.fase = rijden.Fase.INSTAPPEN
 		log.clear()
@@ -481,8 +493,8 @@ func toets(k: int) -> bool:
 		if k == KEY_BACKSPACE:
 			toon(false)
 			return true
-	elif enter and vrij() and verkeer and rijden.fase == rijden.Fase.INSTAPPEN and verkeer.blokkeert(rijden.halte - 1) != "":
-		rijden.zeg("Nog even wachten: %s heeft de wissels nodig" % verkeer.blokkeert(rijden.halte - 1))
+	elif enter and vrij() and verkeer and rijden.fase == rijden.Fase.INSTAPPEN and verkeer.blokkeert(rijden.haltes[rijden.halte - 1].get("i", rijden.halte - 1)) != "":
+		rijden.zeg("Nog even wachten: %s heeft de wissels nodig" % verkeer.blokkeert(rijden.haltes[rijden.halte - 1].get("i", rijden.halte - 1)))
 		return true
 	elif enter and not vrij():
 		rijden.zeg("Vertreksein rood: " + ("loop eerst naar de andere cabine (kopmaken)" if wacht_kop else ("eerst de radiowissel (T)" if radio != radio_moet else "vraag een rijweg met de GSM-R (T)")))
