@@ -16,6 +16,9 @@ const DMI_URL := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
 ## Taal van de DMI: nl of fr (de DMI kent geen Duits).
 @export var taal := "nl"
 
+## Is maar een deel van de route gebouwd (Route > bouw_tot)? Dan komt er op tijd een melding.
+@export var bouw_tot := 0.0
+
 enum Fase { LADEN, INSTAPPEN, RIJDEN, AANGEKOMEN, VOORBIJ }
 
 var fase := Fase.LADEN
@@ -28,6 +31,8 @@ var ack := false
 var cab := ""
 var klaar := false
 var stopbord := 0.0
+var van := ""
+var naar := ""  # met spoor
 var trein_lengte := 202.0
 var spoor: Array[Vector2] = []
 var start_bericht := {}
@@ -105,6 +110,8 @@ func lees_route() -> bool:
 		return false
 	trein_lengte = float(j.get("trein", {}).get("lengte", 202.0))
 	stopbord = float(j["lengte"])
+	van = String(j["van"]["naam"])
+	naar = "%s, spoor %d" % [j["naar"]["naam"], int(j["naar"]["sp"])]
 	start_bericht = (j["dmi"]["start"] as Dictionary).duplicate(true)
 	start_bericht["lang"] = taal
 	return true
@@ -190,7 +197,7 @@ func bericht(json: String) -> void:
 			if stops.size():
 				stopbord = float(stops[-1]["pos"])
 			fase = Fase.INSTAPPEN
-			zeg("Instappen in Rutledge Centraal. Enter = Vertrek")
+			zeg("Instappen in %s. Enter = Vertrek" % van)
 		"st":
 			pos = float(m.get("pos", 0.0))
 			v = float(m.get("v", 0.0))
@@ -199,10 +206,12 @@ func bericht(json: String) -> void:
 			ack = bool(m.get("ack", false))
 			cab = String(m.get("cab", {}).get("t", ""))
 			zet_trein(pos)
+			if fase == Fase.RIJDEN and bouw_tot > 0.0 and pos > bouw_tot - 6000.0:
+				zeg("Nog %.1f km gebouwd spoor. Rem tot stilstand, dan R = opnieuw" % maxf(0.0, (bouw_tot - pos) / 1000.0))
 			if fase == Fase.RIJDEN and not op and v < 0.5:
 				fase = Fase.AANGEKOMEN
 				var d := pos - stopbord
-				zeg("Aangekomen in Rutledge Airport, spoor 10: %+.1f m van het stopbord. %s  (R = opnieuw)" % [d, "Netjes gestopt!" if absf(d) <= 20.0 else "Te ver van het stopbord."])
+				zeg("Aangekomen in %s: %+.1f m van het stopbord. %s  (R = opnieuw)" % [naar, d, "Netjes gestopt!" if absf(d) <= 20.0 else "Te ver van het stopbord."])
 			elif fase == Fase.RIJDEN and op and pos > stopbord + 150.0:
 				fase = Fase.VOORBIJ
 				stuur({"hs3d": "hold", "on": 1})

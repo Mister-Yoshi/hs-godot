@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url); const { chromium } = require("pl
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const SITE = path.resolve(arg("site", path.join(ROOT, "..", "mister-yoshi.github.io")));
-const R = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "route-rutledge-centraal-rutledge-airport.json"), "utf8"));
+const R = JSON.parse(fs.readFileSync(path.resolve(arg("route", path.join(ROOT, "data", "route-rutledge-centraal-rutledge-airport.json"))), "utf8"));
 import { execFileSync } from "node:child_process";
 const NET = JSON.parse(execFileSync("git", ["-C", SITE, "show", "origin/hs-backups:laatste/hsnet.json"], { encoding: "utf8", maxBuffer: 1 << 28 })).net;
 let fout = 0; const ok = (c, t) => { console.log((c ? "✓ " : "✗ ") + t); if (!c) fout++; };

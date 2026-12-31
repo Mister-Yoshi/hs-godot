@@ -15,12 +15,8 @@ extends Node3D
 		if is_inside_tree():
 			bouw()
 
-## Vorm van de portalen: A = vakwerk (klassiek), B = slanke stalen balk.
-@export_enum("A vakwerk", "B stalen balk") var portalen := 0:
-	set(v):
-		portalen = v
-		if is_inside_tree():
-			bouw()
+## Alleen de eerste zoveel meter bouwen (0 = alles). Voor lange HSL-ritten.
+@export var bouw_tot := 0.0
 
 const Landschap := preload("res://scripts/landschap.gd")
 const Bovenleiding := preload("res://scripts/bovenleiding.gd")
@@ -128,11 +124,68 @@ func tekst(t: String, pos: Vector3, grootte := 1.0, kleur := Color.WHITE) -> Lab
 	return l
 
 
-## Ballastbed van 1 m lang en 1 hoog: boven 3,5 m breed, met schuine kanten naar 5,4 m.
-static func ballastbed() -> ArrayMesh:
+func is_hsl(x: float) -> bool:
+	for g in R["spoorstukken"]:
+		if x >= g["a"] and x < g["b"]:
+			return g["hsl"]
+	var rand: Dictionary = R["spoorstukken"][0 if x < 0.0 else -1]
+	return rand["hsl"]
+
+
+## Alleen het eerste stuk van de route bouwen (bouw_tot): alles wat verder ligt gaat uit de lijsten.
+func knip() -> void:
+	if bouw_tot <= 0.0 or bouw_tot >= R["lengte"]:
+		return
+	var uit := []
+	for s in R["sporen"]:
+		var pts: Array = s["pts"].filter(func(q): return q[0] <= bouw_tot)
+		if pts.is_empty():
+			continue
+		if pts.size() < s["pts"].size():
+			var q: Array = s["pts"][pts.size()]
+			var v: Array = pts[-1]
+			pts.append([bouw_tot, lerpf(v[1], q[1], (bouw_tot - v[0]) / (q[0] - v[0]))])
+		if pts.size() > 1:
+			uit.append({"id": s["id"], "soort": s["soort"], "pts": pts})
+	R["sporen"] = uit
+	for k in ["portalen", "seinen", "borden", "balises"]:
+		R[k] = R[k].filter(func(o): return o["x"] <= bouw_tot)
+	R["perrons"] = R["perrons"].filter(func(o): return o["x1"] <= bouw_tot)
+	R["lengte"] = bouw_tot
+
+
+## HSL-dwarsligger: twee betonblokken met een stalen staaf ertussen, en de railbevestiging.
+static func tweeblok() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var q := [Vector3(0, -0.5, -2.7), Vector3(0, 0.5, -1.75), Vector3(0, 0.5, 1.75), Vector3(0, -0.5, 2.7)]
+	for s in [-1.0, 1.0]:
+		Landschap.blok(st, Vector3(0, 0, 0.78 * s), Vector3(0.29, 0.17, 0.84))
+	var m := st.commit()
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Landschap.blok(st, Vector3(0, 0.0, 0), Vector3(0.05, 0.05, 0.8))
+	for s in [-1.0, 1.0]:
+		for t in [-1.0, 1.0]:
+			Landschap.blok(st, Vector3(0, 0.1, 0.7175 * s + 0.1 * t), Vector3(0.12, 0.05, 0.09))
+	st.commit(m)
+	m.surface_set_material(0, _vast(Color(0.66, 0.64, 0.60), 0.95, 0.0))
+	m.surface_set_material(1, _vast(Color(0.20, 0.13, 0.10), 0.8, 0.3))
+	return m
+
+
+static func _vast(k: Color, ruw: float, metaal: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = k
+	m.roughness = ruw
+	m.metallic = metaal
+	return m
+
+
+## Ballastbed van 1 m lang en 1 hoog, met schuine kanten (halve breedte boven en onder).
+static func ballastbed(boven := 1.75, onder := 2.7) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var q := [Vector3(0, -0.5, -onder), Vector3(0, 0.5, -boven), Vector3(0, 0.5, boven), Vector3(0, -0.5, onder)]
 	for i in 3:
 		var n := Vector3(0, 1, [-0.32, 0.0, 0.32][i]).normalized()
 		var a: Vector3 = q[i] - Vector3(0.5, 0, 0)
@@ -158,6 +211,7 @@ func bouw() -> void:
 		push_error("HS: routebestand niet gelezen: %s" % route_bestand)
 		return
 	R = j
+	knip()
 	var kubus := BoxMesh.new()
 	var bol := SphereMesh.new()
 	bol.radius = 0.5
@@ -167,18 +221,34 @@ func bouw() -> void:
 	var rails := []
 	var liggers := []
 	var ballast := []
+	var liggers_h := []
+	var ballast_h := []
+	var bed_h := []
 	for s in R["sporen"]:
+		var h := is_hsl(s["pts"][0][0])
 		for st in stukken(s["pts"], 4.0):
 			var c := cos(st[2])
 			var sn := sin(st[2])
 			for o in [-0.7175, 0.7175]:
 				rails.append(blok_t(st[0] - sn * o, st[1] + c * o, 0.08, st[2], st[3] + 0.02, 0.16, 0.07))
-			ballast.append(blok_t(st[0], st[1], -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
+			if h and s["soort"] == "doorgaand":
+				# HSL: één breed ballastbed onder allebei de sporen
+				if s["id"] == "doorgaand-heen":
+					bed_h.append(blok_t(st[0], st[1] - 2.25, -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
+				continue
+			(ballast_h if h else ballast).append(blok_t(st[0], st[1], -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
 		for st in stukken(s["pts"], 0.6):
+			if h:
+				liggers_h.append(Transform3D(Basis(Vector3.UP, st[2]), p(st[0], st[1], -0.075)))
+				continue
 			liggers.append(blok_t(st[0], st[1], -0.06, st[2], 0.26, 0.16, 2.6))
-	veel("Rails", kubus, rails, mat("rail", Color(0.62, 0.63, 0.66), 0.3, 0.9))
+	veel("Rails", kubus, rails, Landschap.shader("rail"))
 	veel("Dwarsliggers", kubus, liggers, mat("ligger", Color(0.36, 0.34, 0.31)), false, 1400.0)
 	veel("Ballast", ballastbed(), ballast, Landschap.shader("stenen", {"kleur": Color(0.60, 0.56, 0.51), "roest": 0.6}), false)
+	var grijs := Landschap.shader("stenen", {"kleur": Color(0.60, 0.60, 0.61), "maat": 0.06})
+	veel("Ballast", ballastbed(), ballast_h, grijs, false)
+	veel("Ballastbed HSL", ballastbed(4.1, 5.15), bed_h, grijs, false)
+	veel("Tweeblokdwarsliggers", tweeblok(), liggers_h, null, false, 1400.0)
 
 	# 2. perrons (eilanden), witte rand en gele lijn, lantaarns en naamborden
 	var palen := []
@@ -199,8 +269,8 @@ func bouw() -> void:
 			palen.append(blok_t(x, cy, 2.85, 0.0, 0.14, 4.4, 0.14))
 			koppen.append(blok_t(x, cy, 5.1, 0.0, 1.1, 0.16, 0.4))
 			if nr % 3 == 1:
-				los("Naambord", kubus, blok_t(x, cy, 3.7, 0.0, 4.6, 0.9, 0.1), mat("bord", Color(0.05, 0.16, 0.42), 0.5))
-				for dz in [-0.06, 0.06]:  # voor- en achterkant van het bord, elk met de tekst naar buiten
+				los("Naambord", kubus, blok_t(x, cy, 3.7, 0.0, 4.6, 0.9, 0.2), mat("bord", Color(0.05, 0.16, 0.42), 0.5))
+				for dz in [-0.11, 0.11]:  # voor- en achterkant van het bord, elk met de tekst naar buiten
 					var naam := tekst(String(pr["station"]), p(x, cy, 3.7), 1.0)
 					naam.position.z += dz
 					if dz < 0.0:
@@ -210,9 +280,9 @@ func bouw() -> void:
 	veel("Lantaarnpalen", kubus, palen, mat("paal", Color(0.24, 0.28, 0.35), 0.5, 0.6))
 	veel("Lantaarns", kubus, koppen, mat("lamp", Color(1.0, 0.9, 0.7), 0.4, 0.0, 0.6))
 
-	# 3. bovenleiding: portalen, steunen en draden (scripts/bovenleiding.gd)
+	# 3. bovenleiding: portalen, steunen en draden (scripts/bovenleiding.gd): 3 kV vakwerk, 25 kV losse masten
 	var mast := mat("mast", Color(0.44, 0.47, 0.51), 0.5, 0.6)
-	Bovenleiding.new().bouw($Gebouwd, R, "A" if portalen == 0 else "B")
+	Bovenleiding.new().bouw($Gebouwd, R)
 
 	# 4. seinen: mast, zwart paneel, drie lampen (groen boven, geel, rood); het beeld uit het bestand
 	var zwart := mat("zwart", Color(0.04, 0.04, 0.05), 0.6)
@@ -248,4 +318,7 @@ func bouw() -> void:
 	var randen := []
 	for po in R["portalen"]:
 		randen.append([float(po["x"]), float(po["ylinks"]), float(po["yrechts"])])
-	Landschap.new().bouw($Gebouwd, R["lengte"], randen)
+	var land := Landschap.new()
+	land.hsl = is_hsl(R["lengte"] * 0.5)
+	land.stad_grootte = clampf(float(R["van"]["n"]) / 16.0, 0.0, 1.0)
+	land.bouw($Gebouwd, R["lengte"], randen)

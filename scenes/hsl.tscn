@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/rutledge.tscn" id="1_basis"]
+
+[node name="HSL" instance=ExtResource("1_basis")]
+
+[node name="Route" parent="." index="2"]
+route_bestand = "res://data/route-waldsteig-genderhout.json"
+bouw_tot = 20000.0
+
+[node name="Perroncamera" parent="." index="4"]
+position = Vector3(32, 2.35, 5)
+
+[node name="Kijken" parent="." index="6"]
+plek = "Waldsteig · spoor 4 · HSL naar Genderhout · ochtend 07:42"
+
+[node name="Rijden" parent="." index="7"]
+route_bestand = "res://data/route-waldsteig-genderhout.json"
+bouw_tot = 20000.0

@@ -1,30 +1,34 @@
 @tool
 extends RefCounted
-## HS Godot: bovenleiding. Waar portalen, sporen en rijdraadhoogte staan komt uit het routebestand;
-## hier krijgt het alleen vorm: masten, balk, hangsteunen met isolatoren, draagkabel met zeeg, hangers en rijdraad.
-## Ontwerp A = vakwerk (klassiek 3 kV), B = slanke stalen balk met H-masten.
+## HS Godot: bovenleiding. Waar portalen, sporen en rijdraadhoogte staan en welke spanning er is, komt uit het
+## routebestand; hier krijgt het alleen vorm.
+##   3 kV            A = vakwerkportaal, twee rijdraden
+##   25 kV, HSL      C = losse H-mast per spoor met schuine uitligger, voedingsdraad aan de buitenkant, aarddraad (LGV-stijl)
+##   25 kV, station  B = portaal met slanke stalen balk (meer dan twee sporen naast elkaar)
 
 const Land := preload("res://scripts/landschap.gd")
 const ONDER := 7.55          # onderkant van de balk
 const MAX_OVERSPANNING := 46.0
+const MAST_C := 3.6          # afstand mast C tot hart spoor
+const ANKER := 18            # om de zoveel masten C een mast met tuidraden
 
 var ouder: Node3D
 var R := {}
-var ontwerp := "A"
 var H := 5.65                # hoogte rijdraad
-var staal: StandardMaterial3D
+var staal := {}              # per ontwerp
 var beton: StandardMaterial3D
+var zwart: StandardMaterial3D
 var glas: StandardMaterial3D
 var koper: StandardMaterial3D
 
 
-func bouw(naar: Node3D, route: Dictionary, stijl: String) -> void:
+func bouw(naar: Node3D, route: Dictionary) -> void:
 	ouder = naar
 	R = route
-	ontwerp = stijl
 	H = R.get("rijdraadHoogte", 5.65)
-	staal = _mat(Color(0.33, 0.37, 0.36) if ontwerp == "A" else Color(0.55, 0.58, 0.60), 0.6, 0.55)
+	staal = {"A": _mat(Color(0.33, 0.37, 0.36), 0.6, 0.55), "B": _mat(Color(0.55, 0.58, 0.60), 0.6, 0.55), "C": _mat(Color(0.64, 0.68, 0.71), 0.42, 0.65)}
 	beton = _mat(Color(0.55, 0.54, 0.51), 0.95, 0.0)
+	zwart = _mat(Color(0.05, 0.05, 0.055), 0.6, 0.0)
 	glas = _mat(Color(0.30, 0.13, 0.08), 0.25, 0.0)
 	koper = _mat(Color(0.22, 0.16, 0.12), 0.45, 0.7)
 
@@ -35,11 +39,12 @@ func bouw(naar: Node3D, route: Dictionary, stijl: String) -> void:
 			a.append(Vector2(q[0], q[1]))
 		sporen.append(a)
 
-	var vakmaat := 1.2 if ontwerp == "A" else 3.0
-	var masten := []
-	var voeten := []
-	var balken := []
-	var armen := []
+	var vakmaat := {"A": 1.2, "B": 3.0}
+	var masten := {"A": [], "B": [], "C": []}
+	var balken := {"A": [], "B": []}
+	var armen := {"A": [], "B": []}
+	var tuien := []
+	var rij_c := []          # [x, y rechts, y links] van de masten C, voor voedings- en aarddraad
 	for po in R["portalen"]:
 		var x: float = po["x"]
 		var ys := []          # sporen onder dit portaal, dubbele weg
@@ -52,17 +57,25 @@ func bouw(naar: Node3D, route: Dictionary, stijl: String) -> void:
 		for y in ys:
 			if uniek.is_empty() or y - uniek[-1] > 1.2:
 				uniek.append(y)
+		var o := "A" if po["e"] != "25" else ("C" if uniek.size() == 2 and uniek[1] - uniek[0] < 6.0 else "B")
+		if o == "C":
+			# lokaal: spoor in het midden, mast aan de kant −z (links van het spoor); rechts gespiegeld
+			masten["C"].append(Transform3D(Basis.IDENTITY, Vector3(x, 0, -uniek[1])))
+			masten["C"].append(Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0, -uniek[0])))
+			rij_c.append([x, uniek[0], uniek[1]])
+			if rij_c.size() % ANKER == 0:
+				tuien.append(masten["C"][-1])
+				tuien.append(masten["C"][-2])
+			continue
 		var mast_y := steunen(float(po["yrechts"]), float(po["ylinks"]), uniek)
 		for y in mast_y:
-			masten.append(Transform3D(Basis.IDENTITY, Vector3(x, 0, -y)))
-			voeten.append(Transform3D(Basis.IDENTITY, Vector3(x, 0, -y)))
+			masten[o].append(Transform3D(Basis.IDENTITY, Vector3(x, 0, -y)))
 		var a0: float = mast_y[0] - 0.35
 		var a1: float = mast_y[-1] + 0.35
-		var n := maxi(1, roundi((a1 - a0) / vakmaat))
+		var n := maxi(1, roundi((a1 - a0) / vakmaat[o]))
 		var stap := (a1 - a0) / n
 		for i in n:
-			var b := Basis.from_scale(Vector3(1, 1, stap / vakmaat))
-			balken.append(Transform3D(b, Vector3(x, ONDER, -(a0 + (i + 0.5) * stap))))
+			balken[o].append(Transform3D(Basis.from_scale(Vector3(1, 1, stap / vakmaat[o])), Vector3(x, ONDER, -(a0 + (i + 0.5) * stap))))
 		for i in uniek.size():
 			# steun aan de kant met de meeste ruimte
 			var links: float = (uniek[i + 1] - uniek[i]) if i + 1 < uniek.size() else 99.0
@@ -70,13 +83,20 @@ func bouw(naar: Node3D, route: Dictionary, stijl: String) -> void:
 			var kant := 1.0 if links >= rechts else -1.0
 			if maxf(links, rechts) < 3.4:
 				continue
-			armen.append(Transform3D(Basis(Vector3.UP, 0.0 if kant > 0.0 else PI), Vector3(x, 0, -uniek[i])))
+			armen[o].append(Transform3D(Basis(Vector3.UP, 0.0 if kant > 0.0 else PI), Vector3(x, 0, -uniek[i])))
 
-	zet("Masten", mast_mesh(), masten, 0.0, 0.0)
-	zet("Mastvoeten", voet_mesh(), voeten, 0.0, 500.0)
-	zet("Portaalbalken", balk_mesh(vakmaat), balken, 0.0, 0.0)
-	zet("Hangsteunen", arm_mesh(), armen, 0.0, 900.0)
-	draden(sporen)
+	for o in ["A", "B"]:
+		if masten[o].is_empty():
+			continue
+		zet("Masten", mast_mesh(o), masten[o], 0.0, 0.0)
+		zet("Mastvoeten", voet_mesh(), masten[o], 0.0, 500.0)
+		zet("Portaalbalken", balk_mesh(o, vakmaat[o]), balken[o], 0.0, 0.0)
+		zet("Hangsteunen", arm_mesh(o), armen[o], 0.0, 900.0)
+	if not masten["C"].is_empty():
+		zet("HSL-masten", hsl_mast_mesh(), masten["C"], 0.0, 0.0)
+		zet("HSL-uitliggers", hsl_arm_mesh(), masten["C"], 0.0, 1500.0)
+		zet("HSL-tuidraden", tui_mesh(), tuien, 0.0, 500.0)
+	draden(sporen, rij_c)
 
 
 static func _mat(k: Color, ruw: float, metaal: float) -> StandardMaterial3D:
@@ -129,7 +149,7 @@ static func nieuw() -> SurfaceTool:
 	return st
 
 
-func mast_mesh() -> ArrayMesh:
+func mast_mesh(ontwerp: String) -> ArrayMesh:
 	var st := nieuw()
 	if ontwerp == "A":
 		# vakwerkmast: vier hoekprofielen die naar boven iets smaller worden, met diagonalen
@@ -157,7 +177,7 @@ func mast_mesh() -> ArrayMesh:
 			Land.blok(st, Vector3(0.13 * s, 4.05, 0), Vector3(0.022, 8.1, 0.28))
 		Land.blok(st, Vector3(0, 0.22, 0), Vector3(0.5, 0.04, 0.5))
 	var m := st.commit()
-	m.surface_set_material(0, staal)
+	m.surface_set_material(0, staal[ontwerp])
 	return m
 
 
@@ -170,7 +190,7 @@ func voet_mesh() -> ArrayMesh:
 
 
 ## Eén vak van de portaalbalk, langs z, onderkant op 0.
-func balk_mesh(l: float) -> ArrayMesh:
+func balk_mesh(ontwerp: String, l: float) -> ArrayMesh:
 	var st := nieuw()
 	var e := l * 0.5
 	if ontwerp == "A":
@@ -190,13 +210,13 @@ func balk_mesh(l: float) -> ArrayMesh:
 			Land.blok(st, Vector3(0, y, 0), Vector3(0.24, 0.024, l))
 		Land.blok(st, Vector3(0, 0.22, 0), Vector3(0.2, 0.40, 0.015))
 	var m := st.commit()
-	m.surface_set_material(0, staal)
+	m.surface_set_material(0, staal[ontwerp])
 	return m
 
 
 ## Hangsteun voor één spoor: hangbuis vanaf de balk naast het spoor, uitligger, isolatoren en beide zijhouders.
 ## Lokaal: spoor in het midden, buis aan de linkerkant (−z).
-func arm_mesh() -> ArrayMesh:
+func arm_mesh(ontwerp: String) -> ArrayMesh:
 	var z := -1.75
 	var kabel := H + 1.3
 	var st := nieuw()
@@ -213,16 +233,96 @@ func arm_mesh() -> ArrayMesh:
 		for i in 5:
 			Land.buis(st, Vector3(0, y, z + 0.12 + i * 0.075), Vector3(0, y, z + 0.15 + i * 0.075), 0.085, 0.055, 8)
 	st.commit(m)
-	m.surface_set_material(0, staal)
+	m.surface_set_material(0, staal[ontwerp])
 	m.surface_set_material(1, glas)
 	return m
 
 
-## Rijdraad (3 kV: twee naast elkaar, zigzag), draagkabel met zeeg en verticale hangers tussen de portalen.
-func draden(sporen: Array) -> void:
+## HSL-mast (LGV-stijl). Lokaal: spoor in het midden, mast op −z; alles naar buiten is dus nog verder −z.
+func hsl_mast_mesh() -> ArrayMesh:
+	var z := -MAST_C
+	var top := 8.35
+	var st := nieuw()
+	Land.blok(st, Vector3(0, top * 0.5, z), Vector3(0.012, top, 0.21))         # lijf dwars op het spoor
+	for s in [-1.0, 1.0]:
+		Land.blok(st, Vector3(0, top * 0.5, z + 0.11 * s), Vector3(0.22, top, 0.016))
+	# dwarsbalk bovenop, naar buiten, voor de voedingsdraad
+	Land.blok(st, Vector3(0, top + 0.05, z - 0.52), Vector3(0.12, 0.10, 1.35))
+	Land.blok(st, Vector3(0, 5.55, z), Vector3(0.26, 0.10, 0.27))
+	Land.blok(st, Vector3(0, 7.72, z), Vector3(0.26, 0.10, 0.27))
+	var m := st.commit()
+	st = nieuw()
+	Land.buis(st, Vector3(0, -0.3, z), Vector3(0, 0.02, z), 0.42, 0.42, 14)
+	Land.buis(st, Vector3(0, 0.02, z), Vector3(0, 0.021, z), 0.42, 0.0, 14)
+	st.commit(m)
+	st = nieuw()
+	Land.buis(st, Vector3(0, 0.0, z), Vector3(0, 0.34, z), 0.29, 0.22, 12)
+	Land.buis(st, Vector3(0, 0.34, z), Vector3(0, 0.341, z), 0.22, 0.0, 12)
+	st.commit(m)
+	m.surface_set_material(0, staal["C"])
+	m.surface_set_material(1, beton)
+	m.surface_set_material(2, zwart)
+	return m
+
+
+## Uitligger: bovenbuis en schuine buis vanaf de mast naar de draagkabel, daaronder de zijhouder met gebogen arm.
+func hsl_arm_mesh() -> ArrayMesh:
+	var z := -MAST_C + 0.12
+	var kabel := H + 1.3
+	var punt := Vector3(0, kabel + 0.05, 0.12)
+	var boven := Vector3(0, 7.72, z)
+	var onder := Vector3(0, 5.55, z)
+	var st := nieuw()
+	buis_(st, boven.lerp(punt, 0.2), punt + Vector3(0, 0.02, 0.0), 0.024)
+	buis_(st, onder.lerp(punt, 0.2), punt + (punt - onder).normalized() * 0.2, 0.036)
+	# zijhouder: hangstuk aan de schuine buis, horizontale buis en gebogen arm naar de rijdraad
+	var h1 := onder.lerp(punt, 0.55)
+	var laag := Vector3(0, H + 0.36, h1.z)
+	buis_(st, h1, laag, 0.018)
+	buis_(st, laag + Vector3(0, 0, -0.25), Vector3(0, H + 0.36, 0.75), 0.022)
+	buis_(st, Vector3(0, H + 0.36, 0.72), Vector3(0, H + 0.12, 0.72), 0.018)
+	var vorig := Vector3(0, H + 0.14, 0.72)
+	for i in range(1, 7):
+		var t := i / 6.0
+		var q := Vector3(0, H + 0.03 + 0.14 * (1.0 - t) + 0.10 * sin(PI * t), lerpf(0.72, -0.2, t))
+		buis_(st, vorig, q, 0.017)
+		vorig = q
+	var m := st.commit()
+	st = nieuw()
+	for v in [[boven, boven.lerp(punt, 0.22)], [onder, onder.lerp(punt, 0.22)], [Vector3(0, 8.3, -MAST_C - 1.12), Vector3(0, 7.72, -MAST_C - 1.12)]]:
+		buis_(st, v[0], v[1], 0.022)
+		for i in 7:
+			var t := 0.12 + i * 0.12
+			var a: Vector3 = v[0].lerp(v[1], t)
+			Land.buis(st, a, a + (v[1] - v[0]).normalized() * 0.03, 0.075, 0.04, 8)
+	st.commit(m)
+	m.surface_set_material(0, staal["C"])
+	m.surface_set_material(1, _mat(Color(0.42, 0.40, 0.40), 0.3, 0.0))
+	return m
+
+
+static func buis_(st: SurfaceTool, a: Vector3, b: Vector3, r: float) -> void:
+	Land.buis(st, a, b, r, r, 7)
+
+
+## Tuidraden van een ankermast, langs het spoor naar de grond.
+func tui_mesh() -> ArrayMesh:
+	var st := nieuw()
+	for y in [7.6, 6.2]:
+		staaf(st, Vector3(0, y, -MAST_C), Vector3(5.2, 0.0, -MAST_C - 0.1), 0.018)
+	Land.blok(st, Vector3(5.2, -0.1, -MAST_C - 0.1), Vector3(0.7, 0.4, 0.5))
+	var m := st.commit()
+	m.surface_set_material(0, staal["C"])
+	return m
+
+
+## Rijdraad (3 kV: twee naast elkaar, 25 kV: één; zigzag), draagkabel met zeeg en verticale hangers tussen de portalen.
+func draden(sporen: Array, rij_c: Array) -> void:
 	var xs := []
+	var es := {}
 	for po in R["portalen"]:
 		xs.append(float(po["x"]))
+		es[float(po["x"])] = po["e"]
 	var lijst := []
 	var hangers := []
 	for a: PackedVector2Array in sporen:
@@ -238,7 +338,7 @@ func draden(sporen: Array) -> void:
 			var zz := 0.2 if roundi((x0 + 262.0) / 60.0) % 2 == 0 else -0.2
 			var y0: float = spoor_y(a, x0) + zz
 			var y1: float = spoor_y(a, x1) - zz
-			for d in ([-0.03, 0.03] if R["portalen"][0]["e"] == "3" else [0.0]):
+			for d in ([0.0] if es.get(x0, es.get(x1, "3")) == "25" else [-0.03, 0.03]):
 				lijst.append(draad(Vector3(x0, H, -y0 + d), Vector3(x1, H, -y1 + d), 0.016))
 			var zeeg := 0.95 * pow(l / 60.0, 2.0)
 			var n := maxi(1, ceili(l / 7.5))
@@ -250,6 +350,22 @@ func draden(sporen: Array) -> void:
 				if k < n:
 					hangers.append(draad(Vector3(q.x, H, q.z), q, 0.009))
 				vorig = q
+	# HSL: voedingsdraad onder de dwarsbalk en aarddraad aan de mast, aan beide kanten
+	for i in range(1, rij_c.size()):
+		var a: Array = rij_c[i - 1]
+		var b: Array = rij_c[i]
+		if b[0] - a[0] > 100.0:
+			continue
+		for kant in [1.0, -1.0]:
+			var ya: float = a[2] if kant > 0.0 else a[1]
+			var yb: float = b[2] if kant > 0.0 else b[1]
+			for w in [[MAST_C + 1.12, 7.70, 1.0, 0.024], [MAST_C + 0.14, 6.05, 0.75, 0.016]]:
+				var vorig := Vector3(a[0], w[1], -(ya + kant * w[0]))
+				for k in range(1, 9):
+					var t := k / 8.0
+					var q := Vector3(lerpf(a[0], b[0], t), w[1] - w[2] * 4.0 * t * (1.0 - t), -(lerpf(ya, yb, t) + kant * w[0]))
+					lijst.append(draad(vorig, q, w[3]))
+					vorig = q
 	var st := nieuw()
 	Land.blok(st, Vector3.ZERO, Vector3.ONE)
 	var m := st.commit()
@@ -267,6 +383,8 @@ static func draad(a: Vector3, b: Vector3, dik: float) -> Transform3D:
 
 ## Per 240 m één MultiMesh, zodat wat achter je ligt niet meegetekend wordt.
 func zet(naam: String, mesh: Mesh, ts: Array, van: float, tot: float, schaduw := true) -> void:
+	if ts.is_empty():
+		return
 	var per := {}
 	for t: Transform3D in ts:
 		var k := floori(t.origin.x / 240.0)

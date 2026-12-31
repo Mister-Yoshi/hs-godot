@@ -34,6 +34,19 @@ Zonder internet of zonder de add-on blijft de scène gewoon staan, met een meldi
 
 **Brug.** De DMI stuurt elk bericht als JSON-tekst naar `window.ipc.postMessage` (dat zet Godot WRY in de pagina; komt binnen als het signaal `ipc_message`); Godot stuurt terug met `window.postMessage(bericht, location.origin)`. Controle zonder Godot: `node tools/test/dmi_brug.mjs --site ../mister-yoshi.github.io` (een browser speelt Godot WRY na, met de echte DMI en de laatste back-up van HS Net). Het script zelf: `godot --headless --path . -s res://tests/rijden_test.gd`.
 
+## Twee ritten
+| Scène | Rit | Bovenleiding |
+|---|---|---|
+| `scenes/rutledge.tscn` (F5) | Rutledge Centraal → Rutledge Airport, 14,7 km, 3 kV, HTC | vakwerkportalen, twee rijdraden |
+| `scenes/hsl.tscn` (openen, dan F6) | Waldsteig → Genderhout, HSL 450 km/h, 25 kV, HCTS | losse H-masten met schuine uitligger, voedingsdraad en aarddraad (LGV-stijl); op stations een portaal met stalen balk |
+
+De HSL-rit is 74 km; de scène bouwt de eerste 20 km (*Route > Bouw Tot* en *Rijden > Bouw Tot*, 0 = alles). Zes kilometer voor het einde komt er een melding om te remmen.
+
+De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per portaal). Code: `scripts/bovenleiding.gd`.
+
+## Omgeving
+`scripts/landschap.gd` maakt bomen, struiken, gras, akkers, heuvels, hekken en de stad in code, met vast "toeval" (elke keer gelijk). Bij de HSL ook ingravingen en dijken, lichte paden en een hoog hek. Shaders staan in `shaders/`. Traag? Zet eerst SDFGI uit bij *Omgeving*.
+
 ## Waar alles vandaan komt (één waarheid)
 
 | Onderdeel | Bron | In Godot |
