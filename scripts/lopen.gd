@@ -7,7 +7,7 @@ extends Node3D
 const LOOP := 1.7             # m/s, wandelen
 const REN := 5.2
 const OOG := 1.68
-const UITLEG := "Te voet · muis = kijken · WASD = lopen · Shift = rennen · spatie = springen\nE = gebruiken (deur, stoel, kaart, automaat) · K = HS-Kaart · Esc = muis los"
+const UITLEG := "Te voet · muis = kijken · WASD = lopen · Shift = rennen · spatie = springen\nE = gebruiken (deur, stoel, kaart, automaat) · K = HS-Kaart · Esc = muis los · C = jezelf zien, nog eens C = vrije camera"
 
 @export var rijden: Node
 @export var route: Node3D
@@ -17,6 +17,7 @@ const UITLEG := "Te voet · muis = kijken · WASD = lopen · Shift = rennen · s
 
 var te_voet := false
 var van_buiten := false       # C te voet: jezelf van achteren zien
+var _was_vrij := false
 var ik                        # scripts/personage.gd: je lichaam en je handen
 var hud: Control
 var plek := Vector3.ZERO       # x, y (links), z van je voeten
@@ -96,7 +97,7 @@ func _zonder_dmi() -> bool:
 
 ## Opstaan van de bok: je staat achter de stoel in de cabine.
 func uitstappen() -> bool:
-	if not kan_uit():
+	if not kan_uit() or kijken.vrij:
 		return false
 	var t = rijden.trein
 	var m: float = 7.1 if t.bezet == 1 else t.maten["lengte"] - 7.1
@@ -414,8 +415,13 @@ func _process(dt: float) -> void:
 	if not te_voet:
 		_tip.text = "E = opstaan" if kan_uit() and get_viewport().get_camera_3d() == bok else ""
 		return
+	if kijken.vrij:
+		_was_vrij = true
+	elif _was_vrij:
+		_was_vrij = false
+		van_buiten = false
 	var wil := Vector2.ZERO
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not kijken.vrij:
 		wil.x = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 		wil.y = float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
 	if not _zit.is_empty():
@@ -423,7 +429,7 @@ func _process(dt: float) -> void:
 		var c: Vector3 = rijden.trein.wereldplek(_zit[0] + _zit[2] * 0.02, _zit[1], rijden.trein.VLOER + (_zit[3] if _zit.size() > 3 else 1.2))
 		plek = Vector3(c.x, c.y, c.z - OOG)
 	else:
-		loop(minf(dt, 0.05), wil, Input.is_key_pressed(KEY_SHIFT), Input.is_key_pressed(KEY_SPACE))
+		loop(minf(dt, 0.05), wil, Input.is_key_pressed(KEY_SHIFT) and not kijken.vrij, Input.is_key_pressed(KEY_SPACE) and not kijken.vrij)
 	_zet_camera()
 	var waar: String = rijden.trein.plaatsnaam(in_trein()) if rijden.trein.binnen(in_trein()) else ""
 	if waar != _waar and info:
@@ -457,6 +463,8 @@ func _process(dt: float) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if kijken.vrij:
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E:
 		if te_voet:
 			gebruik()
@@ -472,7 +480,10 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_C, KEY_N]:
 		if e.keycode == KEY_C:
-			van_buiten = not van_buiten
+			if van_buiten:            # eigen ogen -> jezelf zien -> vrije camera -> eigen ogen
+				kijken.vlieg(true)
+			else:
+				van_buiten = true
 		else:
 			zeg("Uniform: " + ik.wissel_pak())
 		get_viewport().set_input_as_handled()

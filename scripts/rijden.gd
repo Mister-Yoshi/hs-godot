@@ -48,6 +48,7 @@ var van := ""
 var lijn := ""
 var pp := 0.0        # stroomafnemer, 1 = op
 var in_dashboard := true
+var vrije_camera := false    # kijken.gd: WASD, Q en E zijn dan van de camera
 var te_voet := false     # uitgestapt (scripts/lopen.gd): toetsen en DMI horen dan niet bij de trein
 var _deur := 0.0
 var grenzen: Array = []
@@ -599,7 +600,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			zeg({"open": "Alle deuren aan het perron open. O = sluiten, Enter = vertrek", "dicht": "Deuren sluiten", "nee": "Deuren niet vrijgegeven: alleen bij stilstand aan een perron"}[uit])
 		KEY_K:
 			var uit: String = trein.koppel(trein.bezet)
-			zeg({"open": "Boegdeuren open, koppeling gaat uit. C = van buiten kijken, K = weer in", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Koppelen kan alleen bij stilstand"}[uit])
+			zeg({"open": "Boegdeuren open, koppeling gaat uit. C = vrije camera, K = weer in", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Koppelen kan alleen bij stilstand"}[uit])
 		KEY_U:
 			koppel_stel()
 		KEY_V:
