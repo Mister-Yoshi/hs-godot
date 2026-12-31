@@ -18,7 +18,7 @@ De Nimbus TGV op spoor 8 in **Rutledge Centraal**, in ochtendlicht, in [Godot 4.
 De DMI van de site (`HS_DMI.html?hs3d=1`) draait in een webview in het dashboard en rekent alles: snelheid, remmen, bewaking en cabinesein. `scripts/rijden.gd` stuurt alleen de hendel door en zet de trein op de plek die de DMI geeft.
 
 1. Eenmalig: **AssetLib** (bovenaan in de editor) → zoek **Godot WRY** → *Download* → *Install*. Daarna Godot herstarten. De add-on (map `godot_wry/` of `addons/godot_wry/`) gaat niet mee in git.
-2. **F5**. Even wachten tot de DMI geladen is ("Instappen in Rutledge Centraal").
+2. Open `scenes/rutledge.tscn`, dan **F6**. Even wachten tot de DMI geladen is ("Instappen in Rutledge Centraal").
 3. **Enter** = vertrek, dan rijden naar het stopbord op spoor 10 in Rutledge Airport.
 
 | Toets | Wat |
@@ -46,7 +46,7 @@ De cabine is die van de Nimbus op de site. `scripts/cabine.gd` brengt hem tot le
 ## Drie ritten
 | Scène | Rit | Bovenleiding |
 |---|---|---|
-| `scenes/rutledge.tscn` (F5) | Rutledge Centraal → Rutledge Airport, 14,7 km, 3 kV, HTC | vakwerkportalen, twee rijdraden |
+| `scenes/rutledge.tscn` (openen, dan F6) | Rutledge Centraal → Rutledge Airport, 14,7 km, 3 kV, HTC | vakwerkportalen, twee rijdraden |
 | `scenes/systeemgrens.tscn` (openen, dan F6) | HST 166, begint 5 km voor Hasluisin: HTC en 3 kV worden HCTS en 25 kV | vakwerk gaat over in HSL-masten |
 | `scenes/hsl.tscn` (openen, dan F6) | Waldsteig → Genderhout, HSL 450 km/h, 25 kV, HCTS | losse H-masten met schuine uitligger, voedingsdraad en aarddraad (LGV-stijl); op stations een portaal met stalen balk |
 
@@ -55,7 +55,7 @@ De HSL-rit is 74 km; de scène bouwt de eerste 20 km (*Route > Bouw Tot* en *Rij
 De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per portaal). Code: `scripts/bovenleiding.gd`.
 
 ## Vrij rijden in het gewest Rutledge
-`scenes/gewest.tscn` (openen, dan **F6**): 15 stations, 20 baanvakken, 954 km, op de echte afstanden van HS Net. Je begint in Rutledge Centraal op spoor 8, met het vertreksein op rood.
+`scenes/gewest.tscn` (**F5**, de gewone start van de game): 15 stations, 20 baanvakken, 954 km, op de echte afstanden van HS Net. Je begint in Rutledge Centraal op spoor 8, met het vertreksein op rood.
 
 1. **T** = GSM-R. Tik op de kaart een station aan (of druk op het cijfer van een station hiernaast) en **Vraag rijweg** (Enter). HS Net bepaalt de route.
 2. De verkeersleiding stelt de rijweg in één keer in tot je bestemming. Het vertreksein gaat op groen; **Enter** sluit het gesprek, nog eens **Enter** = vertrek.

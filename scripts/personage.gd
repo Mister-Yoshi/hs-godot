@@ -88,7 +88,7 @@ static func _slang(st: SurfaceTool, ps: Array, rs: Array, n := 9) -> void:
 ## Onderarm met hand. Pols op 0, vingers naar −z, handpalm naar beneden, elleboog naar +z. s = 1 rechts, −1 links.
 static func arm(s: float, houding: String) -> ArrayMesh:
 	var huid := _nieuw()
-	var krom: Array = {"greep": [1.25, 1.25, 1.25, 1.25], "wijs": [0.10, 1.35, 1.4, 1.4], "rust": [0.30, 0.34, 0.38, 0.44], "kaart": [0.85, 0.95, 1.05, 1.1]}[houding]
+	var krom: Array = {"greep": [1.25, 1.25, 1.25, 1.25], "wijs": [0.10, 1.35, 1.4, 1.4], "rust": [0.30, 0.34, 0.38, 0.44], "kaart": [-0.03, -0.02, -0.01, 0.0]}[houding]
 	# handrug
 	_slang(huid, [Vector3(0, 0, 0.03), Vector3(0, 0, 0), Vector3(-0.002 * s, 0.002, -0.03), Vector3(0, 0.002, -0.065), Vector3(0, -0.001, -0.090)],
 		[Vector2(0.026, 0.019), Vector2(0.027, 0.018), Vector2(0.036, 0.017), Vector2(0.042, 0.0155), Vector2(0.040, 0.012)], 12)
@@ -107,7 +107,7 @@ static func arm(s: float, houding: String) -> ArrayMesh:
 		_slang(huid, ps, rs, 8)
 	# duim
 	var d: Array = {"greep": [Vector3(-0.030, -0.016, -0.045), Vector3(-0.030, -0.038, -0.075), Vector3(-0.012, -0.050, -0.092)], "wijs": [Vector3(-0.036, -0.014, -0.045), Vector3(-0.026, -0.032, -0.074), Vector3(-0.008, -0.036, -0.092)],
-		"rust": [Vector3(-0.042, -0.008, -0.040), Vector3(-0.054, -0.014, -0.070), Vector3(-0.056, -0.018, -0.095)], "kaart": [Vector3(-0.040, -0.010, -0.045), Vector3(-0.040, -0.022, -0.078), Vector3(-0.030, -0.026, -0.104)]}[houding]
+		"rust": [Vector3(-0.042, -0.008, -0.040), Vector3(-0.054, -0.014, -0.070), Vector3(-0.056, -0.018, -0.095)], "kaart": [Vector3(-0.040, -0.020, -0.042), Vector3(-0.030, -0.030, -0.076), Vector3(-0.012, -0.0265, -0.100)]}[houding]
 	_slang(huid, [Vector3(-0.022 * s, -0.004, -0.012)] + d.map(func(v): return Vector3(v.x * s, v.y, v.z)), [Vector2(0.015, 0.013), Vector2(0.0135, 0.0125), Vector2(0.011, 0.0105), Vector2(0.0092, 0.0085)], 8)
 	huid.generate_normals()
 	var m := huid.commit()
@@ -137,6 +137,21 @@ func _zet_arm(k: int, houding: String, hand: Vector3, elleboog: Vector3, op: Vec
 func _geen_arm(k: int) -> void:
 	for h in _arm[k]:
 		_arm[k][h].visible = false
+
+
+## De kaart ligt op je vingers, met je duim erop: handpalm naar je toe, vingers schuin omhoog. `plek` = midden van de kaart (camera).
+const OP_HAND := Vector3(0.002, -0.0168, -0.122)      # waar de kaart in de hand ligt
+func _kaart(c: Transform3D, plek: Vector3) -> void:
+	for h in _arm[1]:
+		_arm[1][h].visible = h == "kaart"
+	var weg := plek.normalized()                       # van je ogen af: de rug van je hand
+	var z := (Vector3(0.62, -0.78, 0.10) - weg * Vector3(0.62, -0.78, 0.10).dot(weg)).normalized()
+	var x := weg.cross(z).normalized()
+	var b := Basis(x, weg, z)
+	_arm[1]["kaart"].global_transform = c * Transform3D(b, plek - b * OP_HAND)
+	var boven := (Vector3(-0.10, 1, 0) - weg * Vector3(-0.10, 1, 0).dot(weg)).normalized()
+	var maat: Vector3 = lopen._hand.scale
+	lopen._hand.transform = Transform3D(Basis(boven.cross(-weg), boven, -weg).scaled_local(maat), plek)
 
 
 ## Je hand gaat naar een knop in de cabine en weer terug.
@@ -250,8 +265,7 @@ func _te_voet(dt: float, _cam: Camera3D) -> void:
 	if not eigen:
 		_geen_arm(1)
 	elif lopen._hand.visible:        # HS-Kaart of kaartje tussen duim en vingers
-		var q: Vector3 = lopen._hand.position
-		_zet_arm(1, "kaart", c * (q + Vector3(0.045, -0.018, 0.012)), c * Vector3(0.30, -0.42, 0.12), c.basis.y)
+		_kaart(c, lopen.kaart_plek)
 	elif _reik > 0.0:
 		var o := sin(PI * _reik / 0.45)
 		_zet_arm(1, "wijs", c * Vector3(0.10, lerpf(-0.34, -0.10, o), lerpf(-0.22, -0.46, o)), c * Vector3(0.30, -0.46, 0.05), c.basis.y)

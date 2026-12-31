@@ -6,7 +6,7 @@ config_version=5
 
 config/name="HS Godot"
 config/description="De Nimbus TGV op spoor 8 in Rutledge Centraal, in ochtendlicht. Route uit HS Net, trein van de site."
-run/main_scene="res://scenes/rutledge.tscn"
+run/main_scene="res://scenes/gewest.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 

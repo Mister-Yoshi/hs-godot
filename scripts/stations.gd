@@ -655,7 +655,7 @@ func hal(s: Dictionary, xv: float, xa: float, m: float, mu: SurfaceTool, li: Sur
 		y = m + k * 14.0 + 2.6
 	# vloer, stoep met treden naar het plein, lambrisering en lijst binnen
 	var v := nieuw()
-	vloer(v, xv - 0.4, xa + 0.2, ya + 0.5, yb - 0.5, 0.65)
+	vloer(v, xv - 0.4, xa - 1.0, ya + 0.5, yb - 0.5, 0.65)      # tot het dwarsperron: twee vloeren op dezelfde hoogte flikkeren
 	for i in 3:
 		doos(v, xv - 0.4 - (i + 1) * 0.42, xv - 0.4 - i * 0.42, m - 19.0, m + 19.0, -0.5, 0.43 - i * 0.22)
 	wereld.vloer(xv - 1.75, xv - 0.4, m - 19.0, m + 19.0, -0.24, 0.65)

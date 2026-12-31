@@ -37,6 +37,7 @@ var kaartje := false
 var _hand: MeshInstance3D
 var _hand_m := {}
 var _hand_op := 0.0
+var kaart_plek := Vector3.ZERO  # midden van de kaart, gezien vanaf je ogen
 var _scan_t := 0.0
 var _melding := ""
 var _melding_t := 0.0
@@ -393,8 +394,6 @@ func _toon_hand(dt: float) -> void:
 		m.albedo_texture = load("res://borden/%s.png" % n)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.roughness = 0.35
-		m.no_depth_test = true             # steekt niet in de zuil van het poortje
-		m.render_priority = 10
 		m.emission_enabled = true          # ook in een donkere hal te lezen
 		m.emission_texture = m.albedo_texture
 		m.emission_energy_multiplier = 0.35
@@ -404,8 +403,7 @@ func _toon_hand(dt: float) -> void:
 	_hand.scale = Vector3.ONE if hs_kaart else Vector3(1.0, 0.74, 1.0)
 	var o := smoothstep(0.0, 1.0, _hand_op)
 	var s := sin(PI * clampf(_scan_t / 0.5, 0.0, 1.0))
-	_hand.position = Vector3(0.10, lerpf(-0.22, -0.075, o) - s * 0.03, -0.20 - s * 0.09)
-	_hand.rotation = Vector3(-0.35 - s * 0.5, -0.18, 0.06)
+	kaart_plek = Vector3(0.085, lerpf(-0.30, -0.085, o) - s * 0.02, -0.25 - s * 0.10)      # personage.gd legt hem in je hand
 
 
 func _process(dt: float) -> void:
