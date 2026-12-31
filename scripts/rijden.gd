@@ -12,7 +12,7 @@ const DMI_URL := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
 @export var trein: Node3D
 @export var scherm: CanvasLayer
 ## Grootte van de DMI rechtsonder (pixels).
-@export var dmi_grootte := Vector2(560, 420)
+@export var dmi_grootte := Vector2(400, 300)
 ## Taal van de DMI: nl of fr (de DMI kent geen Duits).
 @export var taal := "nl"
 
