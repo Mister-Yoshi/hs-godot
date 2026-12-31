@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+/* HS Godot – een heel gewest uit HS Net halen, om er vrij in te rijden (scenes/gewest.tscn, rijweg vragen met de GSM-R).
+   Alles komt uit de ECHTE hs-net.js: stations, baanvakken, lengtes, sporen per lijn en de routes tussen elk paar stations. Niets wordt nagerekend.
+   Verzonnen (vast "toeval") zijn alleen de bochten, gemeten langs het spoor: elk baanvak blijft zo lang als in HS Net.
+   node tools/gewest.mjs --gewest Rutledge --net hsnet.json --engine …/hs-net.js --dmi …/HS_DMI.html */
+import fs from "node:fs"; import path from "node:path"; import vm from "node:vm"; import { dmiCab, bochten } from "./hsroute.mjs";
+const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; }, read = async (s) => (/^https?:/.test(s) ? (await fetch(s)).text() : fs.readFileSync(s, "utf8"));
+const GW = arg("gewest", "Rutledge"), UIT = arg("uit", "data/gewest-" + GW.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".json"), r2 = (v) => Math.round(v * 100) / 100;
+const ctx = { console, Date, Math, JSON, setTimeout, clearTimeout, fetch }; ctx.window = ctx; ctx.HS = {}; vm.createContext(ctx);
+vm.runInContext(await read(arg("engine", "https://mister-yoshi.github.io/hs-net.js")), ctx, { filename: "hs-net.js" }); const H = ctx.HS.net;
+const raw = JSON.parse(await read(arg("net", "https://hs-trein.mitchell-middelbosch.workers.dev/?hsnet=1"))); H.use(raw.net || raw); const N = H.get(), DMI = dmiCab(await read(arg("dmi", "https://mister-yoshi.github.io/HS_DMI.html")));
+const S = N.st.filter((s) => s.gw === GW), IN = new Set(S.map((s) => s.id)), key = (a, b) => H.segKey(a, b);
+/* schemakaart voor het GSM-R-scherm (getekend, 472 × 230); een ander gewest krijgt de plek op de kaart */
+const SCHEMA = { Rutledge: { s200: [28, 128], s807: [92, 66], s32: [112, 128], s4: [196, 50], s41: [204, 128], s25: [300, 50], s24: [322, 18], s42: [408, 18], s7: [300, 100], s2: [196, 196], qmx50o550: [268, 152], qmxpcuq0p: [278, 206], qmxy0yscb: [356, 206], s39: [400, 152], s548: [436, 186] } }[GW] || {};
+/* welke lijn rijdt rechtstreeks van a naar b (de DMI heeft een lijn nodig): eerst de Nimbus, dan HST, dan de rest */
+const rang = (l) => (l.mt === "nimbus" ? 8 : 0) + (l.cat === "HS" ? 4 : 0) + (l.cat === "ICD" ? 2 : 0) + (l.cat === "IC" ? 1 : 0);
+const lijn = (a, b) => { const C = []; N.ln.forEach((l) => { if (l.bus) return; const s = l.stops; for (let i = 0; i < s.length; i++) for (const d of [1, -1]) if (s[i].s === a && s[i + d] && s[i + d].s === b) { const t = (q) => parseInt(d === 1 ? q.tr : q.tb || q.tr, 10) || 1; C.push({ l, d, van: t(s[i]), naar: t(s[i + d]) }); } });
+  C.sort((x, y) => rang(y.l) - rang(x.l)); const c = C[0]; return c && { line: c.l.id, dir: c.d, label: H.lab ? H.lab(c.l, false) : c.l.cat + " " + c.l.nr, van: c.van, naar: c.naar }; };
+const vakken = []; N.sp.forEach((g) => { if (!IN.has(g.a) || !IN.has(g.b)) return; const A = H.st(g.a), B = H.st(g.b), h = lijn(g.a, g.b), t = lijn(g.b, g.a); if (!h || !t) { console.log("· geen lijn, dus niet te rijden: " + A.n + " – " + B.n); return; }
+  const hsl = g.t === "hsl", len = H.km(A, B) * 1000; vakken.push({ a: g.a, b: g.b, len: r2(len), v: +g.v || (hsl ? 300 : 160), e: g.e || (hsl ? "25" : "3"), p: g.p || (hsl ? "hcts" : "htc"), hsl, heen: h, terug: t }); });
+/* bochten per baanvak; heen en terug zijn het dezelfde bochten */
+vakken.forEach((v, i) => { v.bogen = bochten([{ x0: 0, x1: v.len, hoek: 0, hsl: v.hsl }], 151 + i * 977); });
+/* aan welke kant van het station komt een baanvak binnen? Een lijn die er doorheen rijdt, gaat aan de ene kant in en de andere uit */
+const kop = (id) => N.ln.every((l) => { const k = l.stops.findIndex((q) => q.s === id); return k < 0 || k === 0 || k === l.stops.length - 1; });
+const buren = (id) => vakken.flatMap((v) => (v.a === id ? [v.b] : v.b === id ? [v.a] : []));
+const stations = S.filter((s) => buren(s.id).length).map((s) => { const B = buren(s.id), k = kop(s.id), kant = {}, tegen = {};
+  N.ln.forEach((l) => { for (let i = 1; i < l.stops.length - 1; i++) if (l.stops[i].s === s.id) { const a = l.stops[i - 1].s, b = l.stops[i + 1].s; if (a !== b) { tegen[a + "|" + b] = (tegen[a + "|" + b] || 0) + 1; tegen[b + "|" + a] = (tegen[b + "|" + a] || 0) + 1; } } });
+  /* beste verdeling: zoveel mogelijk doorgaande lijnen zonder kopmaken; bij gelijke stand de richting op de kaart */
+  const ri = (id) => { const q = H.st(id), d = Math.hypot(q.x - s.x, q.y - s.y); return [(q.x - s.x) / d, (q.y - s.y) / d]; }; let best = -1e9;
+  if (k) B.forEach((b) => (kant[b] = 1)); else for (let m = 0; m < 1 << B.length; m++) { let p = 0; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const w = (m >> i & 1) !== (m >> j & 1), a = ri(B[i]), b = ri(B[j]), c = a[0] * b[0] + a[1] * b[1]; p += w ? (tegen[B[i] + "|" + B[j]] || 0) * 10 - c : c; } if (!(m & 1)) p -= 0.001; if (p > best) { best = p; B.forEach((b, i) => (kant[b] = m >> i & 1 ? 1 : -1)); } }
+  return { id: s.id, naam: s.n, naamFr: s.nf || s.n, gewest: s.gw, n: Math.max(+s.sp || 0, 2), kop: k, wv: +s.wv === 100 ? 100 : 80, kaart: [r2(s.x), r2(s.y)], schema: SCHEMA[s.id] || null, kant }; });
+/* routes: HS Net zoekt ze zelf, op alleen de baanvakken waar te rijden is */
+const heel = JSON.parse(JSON.stringify(N)), weg = new Set(vakken.map((v) => key(v.a, v.b))); H.use(Object.assign({}, heel, { sp: heel.sp.filter((g) => weg.has(key(g.a, g.b))) }));
+const routes = {}; stations.forEach((a) => stations.forEach((b) => { if (a.id === b.id) return; const r = H.route(a.id, b.id); if (r && r.path.every((x) => IN.has(x))) routes[a.id + ">" + b.id] = r.path; }));
+/* seinbeelden van de DMI (HTC) bij elke snelheid die voorkomt */
+const cab = {}; [80, 100, 160, ...vakken.map((v) => v.v)].forEach((v) => { const c = DMI.cabFor(Math.min(v, 450)); cab[v] = { beeld: c.c, cijfer: c.t }; });
+fs.writeFileSync(UIT, JSON.stringify({ versie: 1, gemaakt: new Date().toISOString(), gewest: GW, begin: { station: "s2", spoor: 8 }, dmiUrl: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", spanningsloos: DMI.spanningsloos, stations, vakken, routes, cab }));
+console.log("✓ " + UIT + ": " + stations.length + " stations, " + vakken.length + " baanvakken, " + Math.round(vakken.reduce((q, v) => q + v.len, 0) / 1000) + " km, " + Object.keys(routes).length + " routes");
+const nm = (id) => stations.find((s) => s.id === id).naam; stations.forEach((s) => console.log("  " + s.naam + (s.kop ? " (kop)" : "") + ": " + [-1, 1].map((k) => Object.keys(s.kant).filter((b) => s.kant[b] === k).map(nm).join(", ") || "–").join("  ◄►  ")));

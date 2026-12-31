@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-/* HS Godot – een rit met tussenstops op de ECHTE DMI (browser speelt Godot WRY na): stoppen in Rutledge Airport, weer verder, en springen (from + at).
+/* HS Godot – het hele gewest op de ECHTE DMI (browser speelt Godot WRY na): elk baanvak heen en terug, over de HSL, stoppen en verder.
    Dezelfde berichten als scripts/rijden.gd bij scenes/gewest.tscn. node tools/test/dmi_rit.mjs --site ../mister-yoshi.github.io */
 import fs from "node:fs"; import path from "node:path"; import http from "node:http"; import { createRequire } from "node:module"; import { execFileSync } from "node:child_process";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", ".."), arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
-const SITE = path.resolve(arg("site", path.join(ROOT, "..", "mister-yoshi.github.io"))), R = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "rit-hst151-rutledge-blokum.json"), "utf8"));
+const SITE = path.resolve(arg("site", path.join(ROOT, "..", "mister-yoshi.github.io"))), R = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "gewest-rutledge.json"), "utf8"));
 const NET = JSON.parse(execFileSync("git", ["-C", SITE, "show", "origin/hs-backups:laatste/hsnet.json"], { encoding: "utf8", maxBuffer: 1 << 28 })).net;
 let fout = 0; const ok = (c, t) => { console.log((c ? "✓ " : "✗ ") + t); if (!c) fout++; };
 const srv = http.createServer((q, s) => { const f = path.join(SITE, decodeURIComponent(q.url.split("?")[0])); fs.readFile(f, (e, b) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "text/javascript" : "application/octet-stream" }); s.end(b); }); });
@@ -18,17 +18,15 @@ await p.waitForFunction(() => window.__ipc.some((m) => m.hs3d === "ready"), null
 /* een rustige machinist: rijdt naar `doel` (m, zoals de DMI telt) en stopt daar */
 let ingreep = false; const rijNaar = async (doel, vmax) => { await naar({ hs3d: "hold", on: 0 }); for (let i = 0; i < 1500; i++) { const s = await stand(), d = doel - s.pos; if (s.eb) ingreep = true; if (s.ack) await naar({ hs3d: "ack" });
     if (d < 12 && s.v < 0.5) return s; const w = Math.min(vmax, Math.sqrt(2 * 0.45 * Math.max(0, d - 2)) * 3.6), lv = d < 3 ? -1 : Math.max(-1, Math.min(1, (w - s.v) / 6)); await naar({ hs3d: "lv", lv }); await nu(100); } return stand(); };
-const S = R.stations;
-await naar({ ...R.dmi.start, lang: "nl", at: S[1].x - 1500 }); await p.waitForFunction(() => window.__ipc.some((m) => m.hs3d === "route"));
-const rt = await p.evaluate(() => window.__ipc.find((m) => m.hs3d === "route"));
-ok(rt.stops.length === S.length && rt.stops.every((q, i) => Math.abs(q.pos - S[i].x) < 1), "de DMI kent alle " + S.length + " haltes, op dezelfde plek als het ritbestand");
-let s = await rijNaar(S[1].x, 72); ok(Math.abs(s.pos - S[1].x) < 15 && s.v < 0.5, `gestopt in ${S[1].naam} (${(s.pos - S[1].x).toFixed(1)} m van het stopbord)`);
-ok(!!s.on && !s.eb, "tussenstop: de rit loopt door (on), geen noodrem"); await naar({ hs3d: "hold", on: 1 }); await naar({ hs3d: "lv", lv: 1 }); await nu(1500); ok((await stand()).v < 0.5, "vastgehouden: ook met vol vermogen blijft de trein staan");
-await nu(2000); const v0 = (await stand()).pos; s = await rijNaar(v0 + 400, 40); ok(s.pos > v0 + 380 && s.on && !ingreep, "weer vertrokken, de DMI telt door vanaf Rutledge Centraal en grijpt niet in");
-/* springen, zoals J: from = laatste station, at = 4,5 km voor de volgende halte, wissels verschoven */
-await naar({ hs3d: "lv", lv: 0 }); await p.evaluate(() => (window.__ipc = [])); const van = S[1].x;
-await naar({ ...R.dmi.start, lang: "nl", from: S[1].id, at: S[2].x - 4500 - van, lim: R.dmi.start.lim.filter((z) => z.b > van).map((z) => ({ a: z.a - van, b: z.b - van, v: z.v })) });
-await p.waitForFunction(() => window.__ipc.some((m) => m.hs3d === "route" || m.hs3d === "err")); const r2 = await p.evaluate(() => window.__ipc.find((m) => m.hs3d === "route")); await nu(500); s = await stand();
-ok(r2 && Math.abs(r2.stops[1].pos + van - S[2].x) < 1 && Math.abs(s.pos + van - (S[2].x - 4500)) < 2, `gesprongen: 4,5 km voor ${S[2].naam}`);
-const w = r2.segs.filter((g) => g.v === 80).map((g) => [Math.round(g.a + van), Math.round(g.b + van)]); ok(w.some((g) => Math.abs(g[1] - S[2].x) < 2), "80 km/h over de wissels van " + S[2].naam);
+const nm = Object.fromEntries(R.stations.map((q) => [q.id, q.naam])), wacht = (f) => p.waitForFunction(f, null, { timeout: 15000 });
+const start = async (v, heen, extra = {}) => { const l = heen ? v.heen : v.terug, [a, b] = heen ? [v.a, v.b] : [v.b, v.a]; await p.evaluate(() => (window.__ipc = [])); await naar({ hs3d: "start", line: l.line, dir: l.dir, from: a, to: b, train: "nimbus", lim: [], lang: "nl", ...extra }); await wacht(() => window.__ipc.some((m) => m.hs3d === "route" || m.hs3d === "err")); return p.evaluate(() => window.__ipc.find((m) => m.hs3d === "route" || m.hs3d === "err")); };
+/* elk baanvak, heen en terug: neemt de DMI het aan, en is het even lang met dezelfde snelheid, spanning en beveiliging? */
+let goed = 0; const mis = []; for (const v of R.vakken) for (const heen of [true, false]) { const m = await start(v, heen), g = m.segs || []; if (m.hs3d === "route" && m.stops.length === 2 && Math.abs(m.stops[1].pos - v.len) < 1 && g.every((q) => q.v === v.v && String(q.e) === v.e && q.p === v.p)) goed++; else mis.push([nm[v.a], nm[v.b], heen, m]); }
+ok(!mis.length, `de DMI rijdt alle ${goed} stukken (${R.vakken.length} baanvakken, heen en terug)` + (mis.length ? " mis: " + JSON.stringify(mis[0]) : ""));
+/* over de HSL naar Adlersbrunn Centraal, stoppen, en verder op HTC, zoals rijweg.gd dat doet */
+const vk = (a, b) => R.vakken.find((v) => (nm[v.a] === a && nm[v.b] === b) || (nm[v.a] === b && nm[v.b] === a)), H = vk("Rutledge Airport", "Adlersbrunn Centraal"), h1 = nm[H.a] === "Rutledge Airport";
+await start(H, h1, { at: H.len - 1500, lim: [{ a: H.len - 900, b: H.len + 400, v: 160 }] }); await nu(400); let s = await stand(); ok(s.lvl === "HCTS" && s.vs == 25, `HSL: de DMI staat op ${s.lvl} en ${s.vs} kV`);
+s = await rijNaar(H.len, 100); ok(Math.abs(s.pos - H.len) < 15 && !s.on, `gestopt in Adlersbrunn Centraal (${(s.pos - H.len).toFixed(1)} m), het stuk is klaar`); ok(!ingreep, "zonder ingreep van de DMI");
+const V = vk("Adlersbrunn Centraal", "Turnhout"), v1 = nm[V.a] === "Adlersbrunn Centraal"; await start(V, v1, { lim: [{ a: -400, b: 600, v: 80 }] }); await nu(400); s = await stand(); ok(s.lvl === "HTC" && s.vs == 3 && s.pos < 1, `volgende stuk: ${s.lvl} en ${s.vs} kV, de DMI telt weer vanaf 0`);
+await nu(1000); ok((await stand()).v < 0.5, "hij blijft staan tot het vertrek"); s = await rijNaar(300, 40); ok(s.pos > 280 && s.on && !s.eb, "en rijdt daarna weg");
 ok(!errs.length, "geen fouten op de pagina" + (errs.length ? ": " + errs[0] : "")); await b.close(); srv.close(); process.exit(fout ? 1 : 0);

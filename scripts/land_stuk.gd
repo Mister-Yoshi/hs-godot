@@ -14,6 +14,7 @@ var stations: Array = []      # [x (lokaal), grootte van de stad 0..1]
 static var _boom := {}
 static var _hek: ArrayMesh
 static var _goot: ArrayMesh
+static var _hek_hoog: ArrayMesh
 static var _lapjes: Array = []
 
 
@@ -46,9 +47,25 @@ static func heuvel(r: FastNoiseLite, afstand: float, w: Vector2) -> float:
 
 
 func hoogte(x: float, y: float) -> float:
-	if absf(y) <= 220.0:
-		return -0.36
-	return heuvel(ruis, absf(y), bocht.wereld(x, y))
+	var h := -0.36 if absf(y) <= 220.0 else heuvel(ruis, absf(y), bocht.wereld(x, y))
+	var c := insnijding(x)
+	if c != 0.0:
+		h += c * clampf((absf(y) - talud_begin(signf(y))) / (absf(c) * TALUD), 0.0, 1.0) * (1.0 - smoothstep(380.0, 600.0, absf(y)))
+	return h
+
+
+## HSL: ingraving of dijk, vlak bij de stations. Stukken met HSL staan in `hsl`: [van, tot] (lokaal).
+var hsl: Array = []
+
+func is_hsl(x: float) -> bool:
+	return hsl.any(func(q): return x >= q[0] and x < q[1])
+
+
+func insnijding(x: float) -> float:
+	for q in hsl:
+		if x > q[0] and x < q[1]:
+			return clampf(ruis.get_noise_2d((begin + x) * 1.1, 5000.0) * 22.0 + 1.2, -4.5, 7.0) * smoothstep(100.0, 700.0, minf(x - q[0], q[1] - x))
+	return 0.0
 
 
 func rand_bij(x: float, kant: float) -> float:
@@ -63,7 +80,7 @@ func rand_bij(x: float, kant: float) -> float:
 func open(x: float, a := 420.0, b := 421.0) -> float:
 	var o := 1.0
 	for s in stations:
-		var d: float = x - s[0]
+		var d: float = x - s[0] if s.size() < 3 or not s[2] else s[0] - 202.0 - x
 		var links: float = 900.0 * minf(1.0, s[1] * 4.0)
 		o = minf(o, smoothstep(a, b, d if d > 0.0 else -d - links))
 	return o
@@ -75,8 +92,15 @@ func grond() -> void:
 	for i in range(half.size() - 1, 0, -1):
 		ys.append(-half[i])
 	ys.append_array(half)
+	var snel := is_hsl(van) or is_hsl(tot) or is_hsl((van + tot) * 0.5)
+	if snel:                      # fijner bij de taluds
+		for i in 12:
+			ys.append(talud_begin(1.0) + i * 1.25)
+			ys.append(-talud_begin(-1.0) - i * 1.25)
+		ys.erase(0.0)
+		ys.sort()
 	var n := ys.size()
-	var nx := roundi((tot - van) / 50.0)
+	var nx := roundi((tot - van) / (25.0 if snel else 50.0))
 	var dx := (tot - van) / nx
 	# één rij en kolom extra aan elke kant: zo kloppen de normalen ook op de naad
 	var pl := []
@@ -138,7 +162,7 @@ func grond() -> void:
 			var qr: Vector3 = bocht.p(Vector3(b, -0.33, -(rb.y - 1.2)))
 			for v in [pl_, ql, pr, pr, ql, qr]:
 				st.add_vertex(v)
-	_leg("Grindbed", st.commit(), preload("res://scripts/bouwer.gd")._mat_shader("stenen", {"kleur": Color(0.47, 0.43, 0.38), "maat": 0.05, "roest": 0.35}))
+	_leg("Grindbed", st.commit(), preload("res://scripts/bouwer.gd")._mat_shader("stenen", {"kleur": Color(0.80, 0.75, 0.66), "maat": 0.05} if snel else {"kleur": Color(0.47, 0.43, 0.38), "maat": 0.05, "roest": 0.35}))
 
 
 static func landmat() -> ShaderMaterial:
@@ -199,7 +223,7 @@ func bomen() -> void:
 		var draai_ := rg.randf() * TAU
 		var br := rg.randf_range(0.9, 1.1)
 		var di := rg.randf_range(0.9, 1.1)
-		if x < van or x >= tot or absf(y) > BREED - 8.0 or absf(y) < rand_bij(x, signf(y)) + (4.5 if s == "struik" else 11.0) or bezet(x, y, 4.0):
+		if x < van or x >= tot or absf(y) > BREED - 8.0 or absf(y) < rand_bij(x, signf(y)) + (20.0 if insnijding(x) != 0.0 else (4.5 if s == "struik" else 11.0)) or bezet(x, y, 4.0):
 			return
 		var b := Basis(Vector3.UP, draai_) * Basis.from_scale(Vector3(gr * br, gr, gr * di))
 		waar[s].append(bocht.t(Transform3D(b, Vector3(x, hoogte(x, y) - 0.05, -y))))
@@ -264,7 +288,7 @@ func bomen() -> void:
 					zet.call("berk", x, kant * (r0 + r.randf_range(12, 24)), r.randf_range(0.45, 0.9), r)
 		else:   # parkbomen tussen het emplacement en de huizen
 			for s in stations:
-				if absf(x - s[0]) < 420.0:
+				if absf(x - s[0] + (101.0 if s.size() > 2 and s[2] else 0.0)) < 420.0:
 					for kant in [-1.0, 1.0]:
 						if r.randf() < 0.8:
 							zet.call("loof1" if r.randf() < 0.6 else "loof2", x, kant * (rand_bij(x, kant) + r.randf_range(12, 18)), r.randf_range(0.7, 1.05), r)
@@ -288,6 +312,11 @@ func gras_en_hek() -> void:
 		_goot = goot_mesh()
 	var x := van
 	while x < tot - 1.0:
+		if is_hsl(x + 25.0):
+			_hsl_berm(x)
+			_hsl_berm(x + 25.0)
+			x += 50.0
+			continue
 		var o := open(x + 25.0, 520.0, 521.0) > 0.5
 		for kant in [-1.0, 1.0]:
 			if open(x, 220.0, 221.0) > 0.5:
@@ -315,3 +344,36 @@ func gras_en_hek() -> void:
 			g.visibility_range_end = 500.0
 			ouder.add_child(g)
 		x += 50.0
+
+
+## HSL, 25 m: gras tegen het talud op, het vlakke land erboven en een hoog hek (zoals gras_hsl in landschap.gd).
+func _hsl_berm(x: float) -> void:
+	if not _hek_hoog:
+		_hek_hoog = hek_hsl_mesh()
+	for kant in [-1.0, 1.0]:
+		var r0 := talud_begin(kant)
+		var br := clampf(absf(insnijding(x) + insnijding(x + 25.0)) * 0.5 * TALUD, 0.0, 13.0)
+		for stuk in 2:
+			var a := r0 if stuk == 0 else r0 + br
+			var b := br if stuk == 0 else 26.0
+			if b < 1.0:
+				continue
+			var h00 := hoogte(x, kant * (a + 0.01))
+			var hx := hoogte(x + 25.0, kant * (a + 0.01)) - h00
+			var hz := hoogte(x + 12.5, kant * (a + b)) - hoogte(x + 12.5, kant * (a + 0.01))
+			var mi := MultiMeshInstance3D.new()
+			mi.name = "Gras"
+			mi.multimesh = _lapjes[rng.randi() % 4]
+			mi.transform = _lang(x, 25.0, Transform3D(Basis(Vector3(0.5, hx / 50.0, 0), Vector3(0, 0.8, 0), Vector3(0, hz / 26.0, -kant * b / 26.0)), Vector3(x, h00, -kant * a)))
+			mi.visibility_range_end = 170.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			ouder.add_child(mi)
+		var y: float = kant * (r0 + 15.0)
+		var h0 := hoogte(x, y)
+		var h := MeshInstance3D.new()
+		h.name = "Hek"
+		h.mesh = _hek_hoog
+		h.transform = _lang(x, 25.0, Transform3D(Basis(Vector3(1, (hoogte(x + 25.0, y) - h0) / 25.0, 0), Vector3.UP, Vector3.BACK), Vector3(x, h0, -y)))
+		h.visibility_range_end = 500.0
+		ouder.add_child(h)

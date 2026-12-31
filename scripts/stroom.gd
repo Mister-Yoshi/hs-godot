@@ -42,7 +42,7 @@ class Samen extends RefCounted:
 		set(v):
 			speler = v
 			for s in stations:
-				s.speler = Vector2(v.x - s.dx, v.y)
+				s.speler = s.lok(v.x, v.y)
 	var poortjes: Array:
 		get: return _alle("poortjes")
 	var mensen: Array:
@@ -67,17 +67,21 @@ class Samen extends RefCounted:
 	## Zonder z: alleen het terrein (zoals landschap.gd).
 	func hoogte(x: float, y: float, z := NAN) -> float:
 		for w in _bij(x):         # een station gaat voor: dat kent de vloeren én het land eromheen
-			return w.land.hoogte(x - w.dx, y) if is_nan(z) else w.hoogte(x - w.dx, y, z)
+			var p: Vector2 = w.lok(x, y)
+			return w.land.hoogte(p.x, p.y) if is_nan(z) else w.hoogte(p.x, p.y, z)
 		return -0.36
 
 	func vast(x: float, y: float, z: float, r := 0.32) -> bool:
 		for w in _bij(x):
-			if w.vast(x - w.dx, y, z, r):
+			var p: Vector2 = w.lok(x, y)
+			if w.vast(p.x, p.y, z, r):
 				return true
 		return false
 
 	func automaat(p: Vector3) -> bool:
-		return stations.any(func(s): return s.automaat(Vector3(p.x - s.dx, p.y, p.z)))
+		return stations.any(func(s):
+			var q: Vector2 = s.lok(p.x, p.y)
+			return s.automaat(Vector3(q.x, q.y, p.z)))
 
 
 func begin(rit: Dictionary, x: float, hoeveel_mensen: float) -> void:
@@ -97,6 +101,26 @@ func punt(x: float, y: float, z: float) -> Transform3D:
 	return baan.transform(x, y, z, O)
 
 
+## Waar een stuk of station ligt; een station kan een halve slag gedraaid zijn.
+func _plek(d: Dictionary) -> Transform3D:
+	if d["w"].om:
+		return baan.transform(d["x"] - 202.0, -4.5, 0.0, O) * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	return baan.transform(d["x"], 0.0, 0.0, O)
+
+
+## Vertreksein bij halte i op groen of rood.
+var groen := {}
+func sein(i: int, aan: bool) -> void:
+	groen[i] = aan
+	for d in stukken.values():
+		_sein(d)
+
+
+func _sein(d: Dictionary) -> void:
+	for q in d.get("seinen", []):
+		q["zet"].call(groen.get(q["halte"], false))
+
+
 ## De trein is nu bij x: oorsprong zo nodig verleggen.
 func volg(x: float) -> void:
 	_x = x
@@ -104,7 +128,7 @@ func volg(x: float) -> void:
 	if Vector2(p[0] - O[0], p[1] - O[1]).length() > 3000.0:
 		O = p
 		for s in stukken.values() + stations.values():
-			s["n"].transform = baan.transform(s["x"], 0.0, 0.0, O)
+			s["n"].transform = _plek(s)
 		if horizon:
 			horizon["n"].position = Vector3(horizon["o"].x - O[0], 0, -(horizon["o"].y - O[1]))
 
@@ -131,7 +155,7 @@ func _volgende(vlakbij := false) -> Array:
 		if d < af:
 			af = d
 			best = ["stuk", i]
-	if vlakbij and af > 1100.0:
+	if vlakbij and af > 1900.0:
 		best = []
 	if best:
 		var m: float = (best[1] + 0.5) * STUK
@@ -178,11 +202,12 @@ func _zet(sleutel: Array, d: Dictionary) -> void:
 		"stuk":
 			stukken[sleutel[1]] = d
 			wereld.stukken[sleutel[1]] = d["w"]
-			n.transform = baan.transform(d["x"], 0.0, 0.0, O)
+			_sein(d)
+			n.transform = _plek(d)
 		"station":
 			stations[sleutel[1]] = d
 			wereld.stations.append(d["w"])
-			n.transform = baan.transform(d["x"], 0.0, 0.0, O)
+			n.transform = _plek(d)
 	add_child(n)
 	tijden.append([sleutel[0], d["ms"], (Time.get_ticks_usec() - t) / 1000.0])
 
@@ -321,16 +346,19 @@ func _maak_stuk(i: int) -> Dictionary:
 	land.tot = STUK
 	land.randen = _randen(a - 200.0, b + 200.0, a)
 	land.wereld = w
+	for g in seg:
+		if g["hsl"] and g["b"] > -400.0 and g["a"] < STUK + 400.0:
+			land.hsl.append([g["a"], g["b"]])
 	for k in R["stations"].size():
 		var s: Dictionary = R["stations"][k]
 		if absf(s["x"] - a) < 3000.0:
-			land.stations.append([s["x"] - a, stad(s)])
+			land.stations.append([s["x"] - a, stad(s), s.get("om", false)])
 			if stations.has(k):
 				for v in stations[k]["vrij"]:
 					land.vrij.append([v[0] - a, v[1] - a, v[2], v[3]])
 	w.land = land
 	land.stuk(n)
-	return {"n": n, "w": w, "x": a}
+	return {"n": n, "w": w, "x": a, "seinen": bo.vertrekseinen}
 
 
 ## Hoe groot is de plaats bij dit station? Een luchthaven heeft geen stad om zich heen.
@@ -345,17 +373,22 @@ func _maak_station(k: int) -> Dictionary:
 	n.name = "Station %s" % s["naam"]
 	var w := Wereld.new()
 	w.dx = x
-	var ps := []
-	for p in R["perrons"]:
-		if p["station"] == s["naam"]:
-			var q: Dictionary = p.duplicate()
-			q["x0"] -= x
-			q["x1"] -= x
-			ps.append(q)
+	w.om = s.get("om", false)
+	var ps: Array = s.get("perrons", [])
+	if ps.is_empty():
+		for p in R["perrons"]:
+			if p["station"] == s["naam"]:
+				var q: Dictionary = p.duplicate()
+				q["x0"] -= x
+				q["x1"] -= x
+				ps.append(q)
 	var land := Land.new()
 	land.bocht = Baan.Bocht.new(baan, x, x - RAND, x + RAND)
+	land.bocht.om = w.om
 	land.begin = x
 	land.randen = _randen(x - RAND, x + RAND, x)
+	if w.om:
+		land.randen = land.randen.map(func(q): return [-q[0] - 202.0, -4.5 - q[2], -4.5 - q[1]])
 	land.wereld = w
 	land._zaai()
 	w.land = land
@@ -369,12 +402,10 @@ func _maak_station(k: int) -> Dictionary:
 	st.drukte = drukte
 	st.ouder = n
 	st.een(s, ps)
-	for m in w.mensen + w.poortjes:
-		m.dx = x
 	land.vrij = st.vrij
 	if stad(s) > 0.0:
 		land.stadje(n, stad(s))
-	return {"n": n, "w": w, "x": x, "vrij": st.vrij.map(func(v): return [v[0] + x, v[1] + x, v[2], v[3]])}
+	return {"n": n, "w": w, "x": x, "vrij": st.vrij.map(func(v): return [x - 202.0 - v[1], x - 202.0 - v[0], -4.5 - v[3], -4.5 - v[2]] if w.om else [v[0] + x, v[1] + x, v[2], v[3]])}
 
 
 ## Heuvels en akkers in de verte: een grof vlak dat niet meebuigt, met de baan als dal erdoorheen. Sluit aan op land_stuk.gd.

@@ -12,6 +12,7 @@ const Bovenleiding := preload("res://scripts/bovenleiding.gd")
 var R: Dictionary = {}
 var doel: Node3D             # hier komt alles onder
 var wereld                   # vloeren en obstakels
+var vertrekseinen: Array = []   # {halte, zet(groen)}: het vertreksein gaat pas op groen als je een rijweg hebt
 var bocht = null             # null = rechte baan
 static var _m := {}
 static var _mesh := {}       # vormen die elk stuk gebruikt, één keer gemaakt
@@ -302,11 +303,27 @@ func borden() -> void:
 		los("Sein %s paneel" % s["naam"], kubus, blok_t(s["x"], s["y"], 5.2, 0.0, 0.22, 1.75, 0.86), zwart)
 		los("Sein %s bovenpaneel" % s["naam"], kubus, blok_t(s["x"], s["y"], 6.45, 0.0, 0.2, 0.58, 0.78), zwart)
 		var i := 0
+		var lampen := {}
 		for k in ["g", "y", "r"]:
 			var aan: bool = s["beeld"] == k
 			var m := mat("lamp_" + k, lampkleur[k], 0.3, 0.0, 4.0) if aan else mat("uit", Color(0.1, 0.1, 0.1), 0.4)
-			los("Sein %s lamp %s" % [s["naam"], k], bol, blok_t(s["x"] - 0.14, s["y"], 5.75 - i * 0.55, 0.0, 0.32, 0.32, 0.32), m)
+			lampen[k] = los("Sein %s lamp %s" % [s["naam"], k], bol, blok_t(s["x"] - 0.14, s["y"], 5.75 - i * 0.55, 0.0, 0.32, 0.32, 0.32), m)
 			i += 1
+		if s.has("groen"):
+			var gr: Dictionary = s["groen"]
+			var cijf := tekst(String(gr["cijfer"]), p(s["x"] - 0.12, s["y"], 6.45), 0.6, Color(1.0, 0.8, 0.1))
+			cijf.rotation.y = -PI / 2
+			if bocht:
+				cijf.transform = bocht.t(cijf.transform)
+			cijf.visible = false
+			var uit_ := mat("uit", Color(0.1, 0.1, 0.1), 0.4)
+			var aan_ := {}
+			for k in ["g", "y", "r"]:
+				aan_[k] = mat("lamp_" + k, lampkleur[k], 0.3, 0.0, 4.0)
+			vertrekseinen.append({"halte": s["halte"], "zet": func(vrij: bool):
+				cijf.visible = vrij
+				for k in lampen:
+					lampen[k].material_override = aan_[k] if k == (gr["beeld"] if vrij else "r") else uit_})
 		if String(s.get("cijfer", "")) != "":
 			# BD (blauw) = einde van het HTC-gebied
 			var c := tekst(String(s["cijfer"]), p(s["x"] - 0.12, s["y"], 6.45), 0.6, Color(0.35, 0.6, 1.0) if s.get("bd", false) else Color(1.0, 0.8, 0.1))

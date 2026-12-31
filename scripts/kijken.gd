@@ -36,7 +36,7 @@ func _zet(c: Camera3D) -> void:
 	c.basis = _basis[c]
 	if info:
 		var waar := "op de bok" if c == bok else "op het perron"
-		info.text = "%s · je kijkt %s\nC = andere camera · rechtermuisknop = rondkijken · muiswiel = zoomen · H = hoorn · P = stroomafnemer · G = geluid · O = deuren · K = koppeling · E = opstaan · V = DMI in dashboard of los%s" % [plek, waar, " · J = spring naar de volgende halte" if route and route.stroom else ""]
+		info.text = "%s · je kijkt %s\nC = andere camera · rechtermuisknop = rondkijken · muiswiel = zoomen\nH = hoorn · P = stroomafnemer · G = geluid · O = deuren · K = koppeling · E = opstaan · V = DMI in dashboard of los%s" % [plek, waar, " · J = spring naar de volgende halte" if route and route.stroom else ""]
 
 
 ## Bij een station op het perron naast de kop van de trein, onderweg naast de baan een stuk verderop.

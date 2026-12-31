@@ -571,8 +571,7 @@ func gras_en_hek() -> void:
 		x += 50.0
 
 
-## HSL: gras tegen de taluds op en een hoog hek bovenaan. De lapjes worden schuin gezet, zodat ze het talud volgen.
-func gras_hsl(lapjes: Array) -> void:
+static func hek_hsl_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 10:
@@ -585,6 +584,12 @@ func gras_hsl(lapjes: Array) -> void:
 	zink.metallic = 0.5
 	zink.roughness = 0.5
 	hek.surface_set_material(0, zink)
+	return hek
+
+
+## HSL: gras tegen de taluds op en een hoog hek bovenaan. De lapjes worden schuin gezet, zodat ze het talud volgen.
+func gras_hsl(lapjes: Array) -> void:
+	var hek := hek_hsl_mesh()
 	if hsl_tot <= hsl_van:
 		return
 	var x := maxf(maxf(s0 + 220.0, hsl_van), -1500.0)

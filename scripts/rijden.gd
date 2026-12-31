@@ -6,7 +6,7 @@ extends Node
 ## Brug: de DMI stuurt elk bericht als JSON-tekst naar window.ipc.postMessage, dat Godot WRY in de pagina zet
 ## (zie HS_DMI.html, h3Say); het komt hier binnen als het signaal ipc_message. Terug gaat het via window.postMessage.
 
-const DMI_URL := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
+var dmi_url := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
 
 @export_file("*.json") var route_bestand := "res://data/route-rutledge-centraal-rutledge-airport.json"
 @export var trein: Node3D
@@ -58,6 +58,9 @@ var start_bericht := {}
 var webview: Control
 var status: Label
 var melding: Label
+var rijweg: Node             # vrij rijden in een gewest: rijweg vragen met de GSM-R (scripts/rijweg.gd)
+var rit := {}                # de rit die nu gereden wordt (gewest.gd)
+var rit_nr := 0              # telt op bij elke nieuwe rit
 var haltes: Array = []       # [{naam, id, sp, x}]: alle stops van de rit
 var halte := 1               # nummer van de volgende halte
 var vanaf := 0.0             # plek waar de DMI is begonnen (het laatste station); de DMI telt vanaf daar
@@ -67,7 +70,10 @@ var _gezocht := false
 
 
 func _ready() -> void:
-	if not lees_route():
+	if trein.route and trein.route.gewest:
+		zet_rit(trein.route.R)
+		dmi_url = trein.route.gewest.D["dmiUrl"]
+	elif not lees_route():
 		return
 	zet_trein(begin)
 	status = Label.new()
@@ -84,7 +90,7 @@ func _ready() -> void:
 	if ClassDB.class_exists("WebView"):
 		webview = ClassDB.instantiate("WebView")
 		webview.name = "DMI"
-		webview.set("url", DMI_URL + "&t=%d" % int(Time.get_unix_time_from_system()))  # altijd de nieuwste DMI, niet uit de cache
+		webview.set("url", dmi_url + "&t=%d" % int(Time.get_unix_time_from_system()))  # altijd de nieuwste DMI, niet uit de cache
 		webview.set("autoplay", true)
 		webview.set("focused_when_created", false)
 		webview.set("forward_input_events", true)
@@ -99,6 +105,25 @@ func _ready() -> void:
 		zeg("HS DMI laden…")
 	else:
 		zeg("Installeer eerst de add-on Godot WRY (AssetLib), dan komt de DMI rechtsonder.")
+	if trein.route and trein.route.gewest:
+		rijweg = preload("res://scripts/rijweg.gd").new()
+		rijweg.name = "Rijweg"
+		add_child(rijweg)
+		rijweg.begin(self)
+
+
+## Een rit uit het gewest: spoor en haltes. Elk stuk van station tot station is voor de DMI een eigen rit.
+func zet_rit(R: Dictionary) -> void:
+	rit = R
+	rit_nr += 1
+	spoor.clear()
+	for pt in R["spoor"]:
+		spoor.append(Vector2(pt[0], pt[1]))
+	haltes = R["stations"]
+	lijn = R["lijn"]["label"]
+	vanaf = 0.0
+	begin_bij = 0.0
+	_naar_halte(1)
 
 
 func _plaats() -> void:
@@ -166,6 +191,12 @@ func _naar_halte(i: int) -> void:
 
 ## Het startbericht voor de DMI: vanaf het laatste station tot het eind van de rit, met de wissels van dat stuk.
 func _bericht() -> Dictionary:
+	if rijweg:
+		var g: Dictionary = rit["legs"][halte - 1]
+		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"], "lang": taal}
+		if begin_bij > 0.5:
+			b["at"] = begin_bij
+		return b
 	var m := start_bericht.duplicate(true)
 	if halte > 1:
 		m["from"] = haltes[halte - 1]["id"]
@@ -178,7 +209,7 @@ func _bericht() -> Dictionary:
 ## Verder vanaf een plek vlak voor de volgende halte (alleen bij stilstand).
 const SPRONG := 4500.0
 func spring() -> bool:
-	if haltes.size() < 3 or not klaar or v >= 0.5 or stopbord - pos < SPRONG + 1500.0 or fase == Fase.DEUREN or fase == Fase.LADEN:
+	if (haltes.size() < 3 and not rijweg) or (rijweg and not rijweg.vrij()) or not klaar or v >= 0.5 or stopbord - pos < SPRONG + 1500.0 or fase == Fase.DEUREN or fase == Fase.LADEN:
 		return false
 	vanaf = float(haltes[halte - 1]["x"])
 	begin_bij = stopbord - SPRONG - vanaf
@@ -250,7 +281,7 @@ func vanaf_halte() -> void:
 
 
 func _spring_uitleg() -> String:
-	return " · J = spring naar vlak voor %s" % haltes[halte]["naam"] if haltes.size() > 2 and stopbord - pos > SPRONG + 1500.0 else ""
+	return " · J = spring naar vlak voor %s" % haltes[halte]["naam"] if (haltes.size() > 2 or rijweg) and stopbord - pos > SPRONG + 1500.0 else ""
 
 
 func vertrek() -> void:
@@ -287,9 +318,15 @@ func bericht(json: String) -> void:
 			if not klaar or fase == Fase.LADEN:
 				klaar = true
 				_gezocht = false
-				start()
+				if rijweg and not rijweg.vrij():
+					fase = Fase.INSTAPPEN
+					zeg("Instappen in %s. T = GSM-R: vraag je rijweg" % van)
+				else:
+					start()
 		"err":
-			if String(m.get("why", "")) == "lijn" and not _gezocht:
+			if rijweg:
+				zeg("HS DMI: fout (%s). Staat deze lijn nog in HS Net?" % m.get("why", "?"))
+			elif String(m.get("why", "")) == "lijn" and not _gezocht:
 				# de lijn uit het routebestand staat niet (meer) in het HS Net dat de DMI laadt:
 				# vraag het echte HS Net in de pagina welke lijn tussen deze twee stations rijdt (zoals hs_rit3d.html)
 				_gezocht = true
@@ -311,7 +348,9 @@ func bericht(json: String) -> void:
 			fase = Fase.INSTAPPEN
 			pos = vanaf + begin_bij
 			zet_trein(pos)
-			if begin_bij > 0.0 and haltes.size() > 2:
+			if rijweg:
+				rijweg.klaar_voor_vertrek()
+			elif begin_bij > 0.0 and haltes.size() > 2:
 				zeg("Nog %.1f km tot %s. Enter = rijden" % [(stopbord - pos) / 1000.0, naar])
 			elif begin > 0.0:
 				zeg("Op de vrije baan, %.1f km voor de grens bij %s. Enter = Vertrek" % [(grenzen[0]["x"] - begin) / 1000.0, grenzen[0]["bij"]] if grenzen.size() else "Op de vrije baan. Enter = Vertrek")
@@ -335,7 +374,9 @@ func bericht(json: String) -> void:
 			if fase == Fase.RIJDEN and bouw_tot > 0.0 and pos > bouw_tot - 6000.0:
 				zeg("Nog %.1f km gebouwd spoor. Rem tot stilstand, dan R = opnieuw" % maxf(0.0, (bouw_tot - pos) / 1000.0))
 			var laatste := halte == haltes.size() - 1
-			if fase == Fase.RIJDEN and op and not laatste and v < 0.5 and pos >= stopbord - 40.0:
+			if rijweg:
+				rijweg.rijdt()
+			if fase == Fase.RIJDEN and not rijweg and op and not laatste and v < 0.5 and pos >= stopbord - 40.0:
 				# tussenstop: de DMI wacht hier ook; wij houden de trein vast tot het vertrek
 				var af := pos - stopbord
 				var hier := naar
@@ -345,13 +386,16 @@ func bericht(json: String) -> void:
 				vanaf_halte()
 				fase = Fase.INSTAPPEN
 				zeg("%s, %+.1f m van het stopbord. %sEnter = vertrek naar %s%s" % [hier, af, "Netjes gestopt! " if absf(af) <= 20.0 else "", haltes[halte]["naam"], _spring_uitleg()])
-			elif fase == Fase.RIJDEN and op and not laatste and pos > stopbord + 150.0:
+			elif fase == Fase.RIJDEN and not rijweg and op and not laatste and pos > stopbord + 150.0:
 				var gemist := naar
 				vanaf_halte()
 				zeg("Halte %s voorbij gereden. Volgende: %s" % [gemist, naar])
 			elif fase == Fase.RIJDEN and not op and v < 0.5:
 				fase = Fase.AANGEKOMEN
 				var d := pos - stopbord
+				if rijweg:
+					rijweg.aangekomen(d)
+					return
 				zeg("Aangekomen in %s: %+.1f m van het stopbord. %s  (R = opnieuw)" % [naar, d, "Netjes gestopt!" if absf(d) <= 20.0 else "Te ver van het stopbord."])
 			elif fase == Fase.RIJDEN and op and pos > stopbord + 150.0:
 				fase = Fase.VOORBIJ
@@ -361,6 +405,8 @@ func bericht(json: String) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if te_voet or not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	if rijweg and rijweg.toets(e.keycode):
 		return
 	var oud := hendel
 	match e.keycode:
@@ -391,7 +437,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			var uit: String = trein.alle_deuren()
 			zeg({"open": "Alle deuren aan het perron open. O = sluiten, Enter = vertrek", "dicht": "Deuren sluiten", "nee": "Deuren niet vrijgegeven: alleen bij stilstand aan een perron"}[uit])
 		KEY_K:
-			var uit: String = trein.koppel(1)
+			var uit: String = trein.koppel(trein.bezet)
 			zeg({"open": "Boegdeuren open, koppeling gaat uit. C = van buiten kijken, K = weer in", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Koppelen kan alleen bij stilstand"}[uit])
 		KEY_V:
 			in_dashboard = not in_dashboard
@@ -401,7 +447,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				zeg("Springen kan alleen bij stilstand, en als de volgende halte nog ver is")
 		KEY_R:
 			if klaar and v < 0.5:
-				if haltes.size() > 2:        # terug naar het laatste station
+				if rijweg:
+					if not rijweg.vrij() or fase == Fase.AANGEKOMEN:
+						return
+					vanaf = float(haltes[halte - 1]["x"])
+					begin_bij = 0.0
+				elif haltes.size() > 2:        # terug naar het laatste station
 					if fase == Fase.AANGEKOMEN and halte == haltes.size() - 1:
 						_naar_halte(1)
 					vanaf = float(haltes[halte - 1]["x"])

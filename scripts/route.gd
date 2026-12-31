@@ -28,9 +28,11 @@ const Stations := preload("res://scripts/stations.gd")
 const Bovenleiding := preload("res://scripts/bovenleiding.gd")
 const Bouwer := preload("res://scripts/bouwer.gd")
 const Stroom := preload("res://scripts/stroom.gd")
+const Gewest := preload("res://scripts/gewest.gd")
 
 var R: Dictionary = {}
-var stroom: Stroom           # lange rit met bochten (rit-….json): bouwt de wereld onderweg
+var stroom: Stroom           # lange rit met bochten : bouwt de wereld onderweg
+var gewest                   # heel gewest (gewest-….json): scripts/gewest.gd
 var wereld                   # vloeren en obstakels, voor wie uitstapt (scripts/lopen.gd)
 
 
@@ -41,6 +43,26 @@ func _ready() -> void:
 ## Waar ligt (x langs de route, y links, z hoog) in de wereld, en hoe is de baan daar gedraaid?
 func punt(x: float, y: float, z: float) -> Transform3D:
 	return stroom.punt(x, y, z) if stroom else Transform3D(Basis.IDENTITY, Vector3(x, z, -y))
+
+
+## Waar kijk je naar als er nog geen rijweg is? Het dichtstbijzijnde station.
+func _eerste(id: String) -> String:
+	var b: Array = gewest.buren(id)
+	b.sort_custom(func(p, q): return gewest.vak(id, p)["len"] < gewest.vak(id, q)["len"])
+	return b[0]
+
+
+## Een andere rit: de wereld opnieuw opbouwen, met de trein op x.
+func nieuwe_rit(rit: Dictionary, x: float) -> void:
+	if stroom:
+		remove_child(stroom)
+		stroom.free()
+	R = rit
+	stroom = Stroom.new()
+	stroom.begin(R, x, drukte)
+	add_child(stroom)
+	stroom.meteen(true)
+	wereld = stroom.wereld
 
 
 ## De trein rijdt: bij een lange rit bouwt de wereld mee.
@@ -141,15 +163,12 @@ func bouw() -> void:
 		push_error("HS: routebestand niet gelezen: %s" % route_bestand)
 		return
 	R = j
-	if R.has("bogen"):
+	if R.has("vakken"):
 		remove_child(g)
 		g.free()
-		kopeinde()
-		stroom = Stroom.new()
-		stroom.begin(R, 0.0, drukte)
-		add_child(stroom)
-		stroom.meteen(true)
-		wereld = stroom.wereld
+		gewest = Gewest.lees(j)
+		var b0: Dictionary = j["begin"]
+		nieuwe_rit(gewest.rit([b0["station"], _eerste(b0["station"])], int(b0["spoor"])), 0.0)
 		return
 	knip()
 	kopeinde()

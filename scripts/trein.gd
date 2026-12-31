@@ -8,6 +8,7 @@ const RAIL := 0.16               # hoogte van de spoorstaaf in de wereld
 const TREDEN := [[1.665, 1.0], [1.87, 0.745]]      # tot deze afstand uit het midden, hoogte
 const WAND := 1.371              # binnenwand op knophoogte
 const R := 0.2                   # ruimte om je heen, binnen
+const STEL := 202.0              # treinlengte waarmee stations en DMI rekenen (de neus van rijtuig 8 steekt 10 cm verder uit)
 const OPEN_SEC := 15.0           # na zoveel seconden gaat een deur vanzelf dicht
 const DICHT_SEC := 2.2           # de DMI wacht 2,5 s op de deuren
 
@@ -29,7 +30,10 @@ var _pan: Animation
 var _pan_sporen: Array = []
 var _pan_stand := -1.0
 var _geluid := {}
-var neus := 0.0                  # plek van de neus langs de route
+var neus := 0.0                  # plek van de voorkant langs de route
+var voor := 1                    # welk rijtuig voorop rijdt: 1, of 8 na kopmaken
+var bezet := 1                   # in welke cabine de machinist zit
+var _bokplek: Node3D             # hangt in de bezette cabine, de camera zit eraan vast
 var _groep := {}                 # per rijtuig: knopen, treden en lampen die met dat rijtuig meedraaien
 var _wagen := {}                 # per rijtuig: verschil met een kaarsrechte trein (Transform3D)
 var _bak := {}                   # per rijtuig: [knoop, beginstand]
@@ -111,10 +115,15 @@ static func rijtuig_maat(r: Dictionary, m: float, d: float) -> Vector2:
 
 ## Routematen (x, y, z) naar treinmaten (m, d, h) en terug: langs het spoor gemeten, dus ook in een bocht of wissel.
 func lokaal(plek: Vector3) -> Vector3:
-	return Vector3(neus - plek.x, rijden.spoor_y(plek.x + rijden.bouw_van) - plek.y, plek.z - RAIL)
+	var m := neus - plek.x
+	var d: float = rijden.spoor_y(plek.x + rijden.bouw_van) - plek.y
+	return Vector3(m, d, plek.z - RAIL) if voor == 1 else Vector3(STEL - m, -d, plek.z - RAIL)
 
 
 func wereldplek(m: float, d: float, h: float) -> Vector3:
+	if voor == 8:                # achterstevoren: treinmaten tellen altijd vanaf rijtuig 1
+		m = STEL - m
+		d = -d
 	return Vector3(neus - m, rijden.spoor_y(neus - m + rijden.bouw_van) - d, h + RAIL)
 
 
@@ -151,7 +160,7 @@ func zet(x: float) -> void:
 	neus = x
 	var p: Array[Vector3] = []
 	for i in 9:
-		var s: float = x - SCHARNIER[i]
+		var s: float = x - (SCHARNIER[i] if voor == 1 else STEL - SCHARNIER[i])
 		p.append(route.punt(s, rijden.spoor_y(s + rijden.bouw_van), RAIL).origin)
 	var stand := []
 	for i in 8:
@@ -166,6 +175,8 @@ func zet(x: float) -> void:
 		_wagen[i + 1] = d
 		_groep[i + 1].transform = d
 		_bak[i + 1][0].transform = naar * d * _nimbus * _bak[i + 1][1]
+	if _bokplek:
+		_bokplek.transform = Transform3D.IDENTITY if bezet == 1 else _wagen[8] * Transform3D(Basis(Vector3.UP, PI), Vector3(-maten["lengte"], 0, 0))
 	for q in _stel:
 		var i: int = q[2]
 		var a: Transform3D = _wagen[maxi(1, i)]
@@ -173,6 +184,17 @@ func zet(x: float) -> void:
 		var plek := Vector3(-SCHARNIER[i], 0, 0)
 		var m := Transform3D(Basis(Quaternion(a.basis.orthonormalized()).slerp(Quaternion(b.basis.orthonormalized()), 0.5)), a * plek)
 		q[0].transform = naar * m * Transform3D(Basis.IDENTITY, -plek) * _nimbus * q[1]
+
+
+## In de andere cabine gaan zitten: de camera van de bok verhuist mee.
+func neem_plaats(nr: int, bok: Camera3D) -> void:
+	bezet = nr
+	if not _bokplek:
+		_bokplek = Node3D.new()
+		_bokplek.name = "Bokplek"
+		add_child(_bokplek)
+		bok.reparent(_bokplek, false)
+	zet(neus)
 
 
 func _rijtuig_bij(m: float) -> int:
@@ -379,7 +401,7 @@ func deuren_open() -> int:
 
 ## Koppeling van kopwagen nr (1 = voor, 8 = achter): boegdeuren open en koppeling uit, of weer in. Alleen bij stilstand.
 func koppel(nr: int) -> String:
-	if rijden.v > 0.5 or rijden.fase in [rijden.Fase.RIJDEN, rijden.Fase.DEUREN] and nr == 1 and not rijden.te_voet:
+	if rijden.v > 0.5 or rijden.fase in [rijden.Fase.RIJDEN, rijden.Fase.DEUREN] and nr == bezet and not rijden.te_voet:
 		return "nee"
 	kop[nr]["wil"] = not kop[nr]["wil"]
 	_klink("koppeling", Vector2(0.0 if nr == 1 else maten["lengte"], 0.0))

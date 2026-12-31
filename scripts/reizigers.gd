@@ -11,7 +11,6 @@ const UITGANG := [1, 5, 7, 8, 10, 11]
 const BEREIK := 420.0             # verder weg staat alles stil
 
 var wereld
-var dx := 0.0                     # plek van x = 0 langs de route (lange ritten)
 var perrons: Array = []
 var hal := {}                     # xv, xa, m, yb en poort (alleen een kopstation met hal)
 var lopers: Array = []

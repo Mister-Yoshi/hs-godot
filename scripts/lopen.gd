@@ -84,8 +84,9 @@ func uitstappen() -> bool:
 	if not kan_uit():
 		return false
 	var t = rijden.trein
-	plek = t.wereldplek(7.1, 0.0, 0.0)
-	plek.z = t.hoogte(Vector3(7.1, 0.0, 1.5))
+	var m: float = 7.1 if t.bezet == 1 else t.maten["lengte"] - 7.1
+	plek = t.wereldplek(m, 0.0, 0.0)
+	plek.z = t.hoogte(Vector3(m, 0.0, 1.5))
 	if rijden.fase == rijden.Fase.RIJDEN and rijden.hendel > -100:   # onderweg: eerst de rem erop
 		rijden.hendel = -100
 		rijden.stuur({"hs3d": "lv", "lv": -1.0})
@@ -96,7 +97,7 @@ func uitstappen() -> bool:
 	_val = 0.0
 	_op_grond = true
 	_zit = []
-	_yaw = PI / 2 + 0.35      # naar de cabinedeur
+	_yaw = PI / 2 + 0.35 + (0.0 if t.bezet == t.voor else PI)      # naar de cabinedeur
 	_pitch = -0.05
 	_zet_camera()
 	_cam.make_current()
@@ -108,9 +109,20 @@ func uitstappen() -> bool:
 	return true
 
 
-## Bij de machinistenstoel in de voorste cabine.
-func bij_stoel() -> bool:
+## Bij een machinistenstoel: welke cabine (1 of 8), 0 = nee. De achterste alleen als je vrij door het gewest rijdt (kopmaken).
+func stoel_nr() -> int:
 	var q := in_trein()
+	if rijden.rijweg and q.x > 100.0:
+		q.x = rijden.trein.maten["lengte"] - q.x
+		return 8 if _bij_stoel(q) else 0
+	return 1 if _bij_stoel(q) else 0
+
+
+func bij_stoel() -> bool:
+	return stoel_nr() > 0
+
+
+func _bij_stoel(q: Vector3) -> bool:
 	return q.x > 5.5 and q.x < 7.6 and absf(q.y) < 1.0 and q.z > 0.9 and q.z < 2.0
 
 
@@ -121,6 +133,8 @@ func in_trein() -> Vector3:
 func instappen() -> bool:
 	if not te_voet or not bij_stoel():
 		return false
+	if rijden.rijweg:
+		rijden.rijweg.neem_plaats(stoel_nr())
 	te_voet = false
 	rijden.te_voet = false
 	rijden.trein.speler = Vector3(1e6, 0, 0)
@@ -134,6 +148,8 @@ func _zet_camera() -> void:
 	var q := in_trein()          # in de trein: vast aan het rijtuig, ook in een bocht
 	var t: Transform3D = rijden.trein.beeld(q.x, q.y, q.z + OOG) if rijden.trein.binnen(q) else route.punt(plek.x, plek.y, plek.z + OOG)
 	_cam.global_position = t.origin
+	if rijden.trein.voor == 8 and rijden.trein.binnen(q):
+		t.basis = t.basis * Basis(Vector3.UP, PI)      # het rijtuig staat achterstevoren in de rijrichting
 	_cam.global_basis = t.basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 
 
@@ -163,7 +179,7 @@ func loop(dt: float, wil: Vector2, rennen: bool, spring: bool) -> void:
 	for as_ in 2:     # per richting apart: dan glijd je langs een muur
 		var n := plek
 		n[as_] += _snel[as_] * dt
-		if w.vast(n.x, n.y, n.z) or _trein(n.x, n.y, n.z) or w.mensen.any(func(q): return q.raak(Vector2(plek.x - q.dx, plek.y), Vector2(n.x - q.dx, n.y), plek.z)):
+		if w.vast(n.x, n.y, n.z) or _trein(n.x, n.y, n.z) or w.mensen.any(func(q): return q.raak(q.wereld.lok(plek.x, plek.y), q.wereld.lok(n.x, n.y), plek.z)):
 			# zit je al ergens in, dan mag je er wel uit
 			if not (w.vast(plek.x, plek.y, plek.z) or _trein(plek.x, plek.y, plek.z)):
 				_snel[as_] = 0.0
@@ -198,10 +214,16 @@ func _voetstap(extra: float) -> void:
 	p.play()
 
 
+## Je plek in de maten van het station waar q bij hoort.
+func _lok(q) -> Vector3:
+	var p: Vector2 = q.wereld.lok(plek.x, plek.y)
+	return Vector3(p.x, p.y, plek.z)
+
+
 ## De poortjes in de buurt, of null.
 func poortje():
 	for q in route.wereld.poortjes:
-		if q.dichtbij(plek - Vector3(q.dx, 0, 0)):
+		if q.dichtbij(_lok(q)):
 			return q
 	return null
 
@@ -255,13 +277,13 @@ func gebruik() -> String:
 		var s: Array = t.stoel(lok)
 		if not s.is_empty():
 			_zit = s
-			_yaw = s[4] if s.size() > 4 else (-PI / 2 if s[2] > 0.0 else PI / 2)
+			_yaw = (s[4] if s.size() > 4 else (-PI / 2 if s[2] > 0.0 else PI / 2)) + (0.0 if t.voor == 1 else PI)
 			_pitch = 0.0
 			return "zitten"
 		return ""
 	var q = poortje()
 	if q:
-		var uit: String = q.scan(plek - Vector3(q.dx, 0, 0), hs_kaart or kaartje)
+		var uit: String = q.scan(_lok(q), hs_kaart or kaartje)
 		_scan_t = 0.5 if hs_kaart or kaartje else 0.0
 		if uit == "kaart":
 			zeg("Geen geldig kaartje. Haal er een bij de automaat in de hal, of pak je HS-Kaart (K)")
@@ -336,7 +358,7 @@ func _process(dt: float) -> void:
 	route.wereld.speler = Vector2(plek.x, plek.y) if te_voet else Vector2(1e6, 0)
 	rijden.trein.speler = in_trein() if te_voet else Vector3(1e6, 0, 0)
 	for q in route.wereld.poortjes:
-		q.stap(dt, plek - Vector3(q.dx, 0, 0) if te_voet else Vector3(1e6, 0, 0))
+		q.stap(dt, _lok(q) if te_voet else Vector3(1e6, 0, 0))
 	if not te_voet:
 		_tip.text = "E = opstaan" if kan_uit() and get_viewport().get_camera_3d() == bok else ""
 		return

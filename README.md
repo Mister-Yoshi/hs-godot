@@ -54,25 +54,31 @@ De HSL-rit is 74 km; de scène bouwt de eerste 20 km (*Route > Bouw Tot* en *Rij
 
 De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per portaal). Code: `scripts/bovenleiding.gd`.
 
-## Het gewest: HST 151 van Rutledge Centraal naar Blokum
-`scenes/gewest.tscn` (openen, dan **F6**) is de eerste lange rit: 129,7 km, vier stations (Rutledge Centraal, Rutledge Airport, Monville, Blokum), op de echte afstanden van HS Net.
+## Vrij rijden in het gewest Rutledge
+`scenes/gewest.tscn` (openen, dan **F6**): 15 stations, 20 baanvakken, 954 km, op de echte afstanden van HS Net. Je begint in Rutledge Centraal op spoor 8, met het vertreksein op rood.
 
-- **Tussenstops**: stop bij het stopbord, de deuren aan de perronkant komen vrij, **Enter** = verder. Vergeet je een halte, dan gaat de rit door naar de volgende.
-- **J** = bij stilstand springen naar 4,5 km voor de volgende halte (Rutledge Airport – Monville is 90 km). De DMI begint daar gewoon opnieuw, vanaf het laatste station.
-- **R** = terug naar het laatste station. **C** = kijken vanaf het perron, of onderweg vanaf de berm.
+1. **T** = GSM-R. Tik op de kaart een station aan (of druk op het cijfer van een station hiernaast) en **Vraag rijweg** (Enter). HS Net bepaalt de route.
+2. De verkeersleiding stelt de rijweg in één keer in tot je bestemming. Het vertreksein gaat op groen; **Enter** sluit het gesprek, nog eens **Enter** = vertrek.
+3. Onderweg stop je op elk station: deuren vrij, en de verkeersleiding laat je vanzelf door naar het volgende.
 
-**Bochten.** HS Net kent alleen rechte lijnen op de kaart. `tools/hsroute.mjs` verzint de bochten (vast "toeval", straal 1900 m of meer, met overgangsbogen) en meet LANGS het spoor: elk baanvak blijft precies zo lang als in HS Net. De baan draait mee met de richting op de kaart en stations liggen recht. Alles in de game rekent in meters langs de route; `scripts/baan.gd` zegt waar dat in de wereld ligt. In een bocht hangt elk rijtuig tussen zijn twee draaistellen (`zet()` in `scripts/trein.gd`).
+- **Kopmaken**: ligt de volgende baan achter je (altijd in een kopstation), dan zegt de verkeersleiding dat. **E** = opstaan, loop door de trein naar de andere cabine en ga daar met **E** zitten. Rijtuig 8 rijdt dan voorop.
+- **Radiowissel**: ga je de HSL op of af, dan schakel je over naar de andere verkeersleiding (**T**, **Enter**). Doe je dat niet, dan blijft het sein op het volgende station rood.
+- **J** = bij stilstand springen naar 4,5 km voor de volgende halte. **R** = terug naar het laatste station. **ALARM** = noodoproep, met volle rem.
+- Herentals – Pullos kan niet: daar rijdt in HS Net geen lijn die aan beide kanten stopt, en de DMI rijdt altijd op een lijn. Daarom staat op de DMI ook het nummer van de lijn die daar rijdt.
 
-**De wereld bouwt mee.** `scripts/stroom.gd` bouwt stukken van 500 m tot 3,7 km vooruit en ruimt ze achter de trein op, op een andere rekenkern. Het land per stuk staat in `scripts/land_stuk.gd`, spoor, seinen en borden in `scripts/bouwer.gd`. De oorsprong van de wereld schuift mee, anders rekent Godot na tientallen kilometers te grof.
+**Waar wat staat.** `tools/gewest.mjs` haalt het gewest uit de echte `hs-net.js` (`data/gewest-rutledge.json`): stations, baanvakken, sporen per lijn, alle routes, en aan welke kant van een station een baanvak ligt (uit de lijnen die er doorheen rijden). `scripts/gewest.gd` maakt van een route een rit; elk station heeft een vaste ligging, dus het staat er in beide rijrichtingen hetzelfde bij. `scripts/rijweg.gd` is de verkeersleiding, `scripts/gsmr.gd` tekent het scherm (ontwerp C met het gesprek van B). Voor de DMI is elk stuk van station tot station een eigen rit.
 
-Rit maken, borden maken en testen:
+**Bochten.** HS Net kent alleen rechte lijnen op de kaart. De bochten zijn verzonnen (vast "toeval", straal 1900 m of meer, HSL 9000 m of meer) en gemeten LANGS het spoor: elk baanvak blijft precies zo lang als in HS Net. Stations liggen recht. Alles in de game rekent in meters langs de route; `scripts/baan.gd` zegt waar dat in de wereld ligt. Elk rijtuig hangt tussen zijn twee draaistellen (`zet()` in `scripts/trein.gd`).
+
+**De wereld bouwt mee.** `scripts/stroom.gd` bouwt stukken van 500 m tot 3,7 km vooruit en ruimt ze achter de trein op, op een andere rekenkern. Het land per stuk staat in `scripts/land_stuk.gd` (ook de taluds en hekken van de HSL), spoor, seinen en borden in `scripts/bouwer.gd`. De oorsprong van de wereld schuift mee, anders rekent Godot na tientallen kilometers te grof.
+
+Is HS Net veranderd, of wil je een ander gewest:
 ```
-node tools/hsroute.mjs --haltes "Rutledge Centraal,Rutledge Airport,Monville,Blokum" --uit data/rit-hst151-rutledge-blokum.json
-node tools/borden.mjs --station s39,s548
+node tools/gewest.mjs --gewest Rutledge
+node tools/borden.mjs --station s39,s548        # borden van nieuwe stations
 godot --headless --path . -s res://tests/gewest_test.gd
-node tools/test/dmi_rit.mjs        # tussenstop en springen op de echte DMI
+node tools/test/dmi_rit.mjs                     # elk baanvak op de echte DMI
 ```
-HSL in een lange rit (taluds, hoge hekken) kan `land_stuk.gd` nog niet: dat is de volgende stap, naar Adlersbrunn Centraal.
 
 ## Overgang HTC/HCTS en 3/25 kV
 Waar in HS Net de beveiliging of de spanning wisselt, zet `tools/hsroute.mjs` de borden neer: BD op het laatste HTC-sein, Eurobalises 500 m ervoor en op de grens, CAB boven het doorgestreepte HTC (of andersom), en blauwe bovenleidingsborden: twee strepen = aankondiging, liggende streep = stroomafnemer neer, staande streep = weer op. De lengte van het spanningsloze stuk komt uit de DMI. De DMI kondigt aan en bewaakt; **P** legt de stroomafnemer neer of op. Controle met de echte DMI: `node tools/test/dmi_grens.mjs`.

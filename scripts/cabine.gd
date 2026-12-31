@@ -5,47 +5,50 @@ extends Node3D
 @export var rijden: Node
 @export var bok: Camera3D
 
-var _dmi: MeshInstance3D
+var _dmi: MeshInstance3D         # van de bezette cabine
 var _maat := Vector2(0.36, 0.27)
-var _hendel: Node3D
-var _lamp: StandardMaterial3D
-var _tekst: Label3D
+var _cab := {}                   # 1 en 8: {dmi, hendel, lamp, tekst, gsmr}
 var _zwart: StandardMaterial3D
 
 
 func _ready() -> void:
-	var t := get_parent()
-	_dmi = t.find_child("Rijtuig_1_Cabine_DMI_Beeld", true, false)
-	_hendel = t.find_child("Rijtuig_1_Cabine_Hendel", true, false)
+	_zwart = StandardMaterial3D.new()
+	_zwart.albedo_color = Color("0b1224")
+	_zwart.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for nr in [1, 8]:
+		_cab[nr] = _maak(nr)
+	_dmi = _cab[1]["dmi"]
 	var a := _dmi.mesh.get_aabb().size
 	_maat = Vector2(a.x, a.y)
-	var knop: MeshInstance3D = t.find_child("Rijtuig_1_Cabine_Knop_3", true, false)
-	_lamp = StandardMaterial3D.new()
-	_lamp.albedo_color = Color(0.32, 0.24, 0.03)
-	_lamp.emission = Color(1.0, 0.7, 0.05)
-	_lamp.emission_energy_multiplier = 3.0
-	knop.material_override = _lamp
+
+
+func _maak(nr: int) -> Dictionary:
+	var t := get_parent()
+	var pad := "Rijtuig_%d_Cabine_" % nr
+	var dmi: MeshInstance3D = t.find_child(pad + "DMI_Beeld", true, false)
+	var a := dmi.mesh.get_aabb().size
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color(0.32, 0.24, 0.03)
+	lamp.emission = Color(1.0, 0.7, 0.05)
+	lamp.emission_energy_multiplier = 3.0
+	t.find_child(pad + "Knop_3", true, false).material_override = lamp
 	# treinscherm: het vaste plaatje van de site maakt plaats voor de echte stand
-	var s: MeshInstance3D = t.find_child("Rijtuig_1_Cabine_Treinscherm_Beeld", true, false)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("0b1224")
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	s.material_override = m
-	_zwart = m
-	_tekst = Label3D.new()
-	_tekst.font = load("res://fonts/Outfit-Bold.ttf")
-	_tekst.font_size = 40
-	_tekst.pixel_size = 0.00036
-	_tekst.outline_size = 0
-	_tekst.modulate = Color("eef3fc")
-	_tekst.shaded = false
-	_tekst.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_tekst.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_tekst.position = Vector3(-_maat.x * 0.46, _maat.y * 0.45, 0.002)
-	_tekst.visibility_range_end = 6.0
-	s.add_child(_tekst)
-	# zacht licht op de lessenaar en in de cabine
-	for q in [[Vector3(-6.9, 3.45, 0), 0.55, 4.0], [Vector3(-5.5, 2.75, 0), 0.16, 1.4]]:
+	var s: MeshInstance3D = t.find_child(pad + "Treinscherm_Beeld", true, false)
+	s.material_override = _zwart
+	var tekst := Label3D.new()
+	tekst.font = load("res://fonts/Outfit-Bold.ttf")
+	tekst.font_size = 40
+	tekst.pixel_size = 0.00036
+	tekst.outline_size = 0
+	tekst.modulate = Color("eef3fc")
+	tekst.shaded = false
+	tekst.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tekst.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	tekst.position = Vector3(-a.x * 0.46, a.y * 0.45, 0.002)
+	tekst.visibility_range_end = 6.0
+	s.add_child(tekst)
+	# zacht licht op de lessenaar en in de cabine (vast aan het rijtuig: x naar achteren, z omhoog)
+	for q in [[Vector3(6.9, 0, 3.45), 0.55, 4.0], [Vector3(5.5, 0, 2.75), 0.16, 1.4]]:
 		var l := OmniLight3D.new()
 		l.position = q[0]
 		l.light_color = Color(1.0, 0.95, 0.88)
@@ -54,7 +57,19 @@ func _ready() -> void:
 		l.omni_range = q[2]
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 25.0
-		add_child(l)
+		t.find_child("Rijtuig_%d_Cabine" % nr, true, false).add_child(l)
+	return {"dmi": dmi, "hendel": t.find_child(pad + "Hendel", true, false), "lamp": lamp, "tekst": tekst, "gsmr": t.find_child(pad + "GSMR_Beeld", true, false)}
+
+
+## Het GSM-R-scherm (gsmr.gd) op de lessenaars laten zien.
+func gsmr_beeld(tex: Texture2D) -> void:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = tex
+	m.uv1_scale = Vector3(1, -1, 1)          # het model telt de hoogte van een plaatje andersom
+	m.uv1_offset = Vector3(0, 1, 0)
+	for nr in _cab:
+		_cab[nr]["gsmr"].material_override = m
 
 
 ## Waar het DMI-scherm in beeld staat (pixels), of een leeg vak als je er niet recht op kijkt.
@@ -81,6 +96,13 @@ func dmi_vak() -> Rect2:
 func _process(dt: float) -> void:
 	if not rijden:
 		return
+	var hier: Dictionary = _cab[get_parent().bezet]
+	_dmi = hier["dmi"]
+	for nr in _cab:
+		_cab[nr]["tekst"].visible = nr == get_parent().bezet
+	var _hendel: Node3D = hier["hendel"]
+	var _lamp: StandardMaterial3D = hier["lamp"]
+	var _tekst: Label3D = hier["tekst"]
 	# naar voren = gas, naar je toe = remmen
 	_hendel.rotation = Vector3(0, lerp_angle(_hendel.rotation.y, -rijden.hendel * 0.0045, minf(1.0, dt * 12.0)), 0)
 	if rijden.webview and not _dmi.material_override:

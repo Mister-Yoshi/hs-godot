@@ -5,12 +5,12 @@
 [node name="Gewest" instance=ExtResource("1_basis")]
 
 [node name="Route" parent="." index="2"]
-route_bestand = "res://data/rit-hst151-rutledge-blokum.json"
+route_bestand = "res://data/gewest-rutledge.json"
 
 [node name="Kijken" parent="." index="6" node_paths=PackedStringArray("route", "rijden")]
 route = NodePath("../Route")
 rijden = NodePath("../Rijden")
-plek = "HST 151 · Rutledge Centraal naar Blokum · ochtend 07:42"
+plek = "Gewest Rutledge · ochtend 07:42 · T = GSM-R"
 
 [node name="Rijden" parent="." index="7"]
-route_bestand = "res://data/rit-hst151-rutledge-blokum.json"
+route_bestand = "res://data/gewest-rutledge.json"

@@ -130,7 +130,7 @@ static func _mat(k: Color, ruw: float, metaal: float) -> StandardMaterial3D:
 
 
 static func spoor_y(a: PackedVector2Array, x: float):
-	if x < a[0].x or x > a[-1].x:
+	if x < a[0].x - 0.05 or x > a[-1].x + 0.05:   # ook als een stuk precies bij een portaal begint
 		return null
 	for i in range(1, a.size()):
 		if x <= a[i].x:
@@ -379,6 +379,17 @@ func draden(sporen: Array, rij_c: Array) -> void:
 					for d in ([-0.03, 0.03] if w[0] == H and es.get(x0) != "25" else [0.0]):
 						lijst.append(draad(iso + Vector3(0, 0, d), los_ + Vector3(0, 0, d), w[2]))
 				x0 = c
+				l = x1 - x0
+			elif i == stops.size() - 1 and absf(x1 - eind) < 0.1:
+				var c := x1 - AFSPAN       # hetzelfde aan de andere kant: aankomst op een kopstation
+				for w in [[H, ONDER + 0.12, 0.016, y1], [H + 1.3, ONDER + 0.72, 0.018, spoor_y(a, x1)]]:
+					var vast_ := Vector3(x1 - 0.3, w[1], -w[3])
+					var los_ := Vector3(c, w[0], -w[3])
+					var iso := vast_.move_toward(los_, 0.7)
+					isolatoren.append(richt(vast_, iso))
+					for d in ([-0.03, 0.03] if w[0] == H and es.get(x1) != "25" else [0.0]):
+						lijst.append(draad(iso + Vector3(0, 0, d), los_ + Vector3(0, 0, d), w[2]))
+				x1 = c
 				l = x1 - x0
 			var delen := 6 if bocht and not bocht.recht else 1
 			for d in ([0.0] if es.get(x0, es.get(x1, "3")) == "25" else [-0.03, 0.03]):

@@ -95,6 +95,7 @@ class Bocht extends RefCounted:
 	var begin := 0.0
 	var van: PackedFloat64Array
 	var recht := false
+	var om := false             # station een halve slag gedraaid (gewest.gd)
 
 	func _init(b, s: float, a: float, e: float) -> void:
 		baan = b
@@ -114,5 +115,5 @@ class Bocht extends RefCounted:
 
 	## Plek in de wereld, voor heuvels en bossen die los van de baan liggen.
 	func wereld(x: float, y: float) -> Vector2:
-		var w: PackedFloat64Array = baan.plek(begin + x, y)
+		var w: PackedFloat64Array = baan.plek(begin - 202.0 - x, -4.5 - y) if om else baan.plek(begin + x, y)
 		return Vector2(w[0], w[1])
