@@ -15,14 +15,16 @@ const srv = http.createServer((q, s) => { const f = path.join(SITE, decodeURICom
 await new Promise((r) => srv.listen(0, r));
 const o = { args: ["--autoplay-policy=no-user-gesture-required"] }; if (process.env.CHROME) o.executablePath = process.env.CHROME;
 const b = await chromium.launch(o); const ctx = await b.newContext();
-await ctx.route(/^(?!http:\/\/127\.0\.0\.1)/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(/hsnet/.test(r.request().url()) ? { ok: true, net: NET } : { ok: true }) }));
+/* HS Net komt traag binnen (zoals over internet): ready mag pas komen als het net er is */
+await ctx.route(/^(?!http:\/\/127\.0\.0\.1)/, async (r) => { if (/hsnet/.test(r.request().url())) await new Promise((t) => setTimeout(t, 3000)); return r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(/hsnet/.test(r.request().url()) ? { ok: true, net: NET } : { ok: true }) }); });
 await ctx.addInitScript(() => { window.__ipc = []; window.ipc = { postMessage: (s) => window.__ipc.push(JSON.parse(s)) }; }); // wat Godot WRY in elke pagina zet
 const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
 await p.goto(`http://127.0.0.1:${srv.address().port}/HS_DMI.html?hs3d=1`);
 const naar = (m) => p.evaluate(`window.postMessage(${JSON.stringify(m)},location.origin)`); // zoals rijden.gd stuur()
 const wacht = (f, ms = 20000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
-await naar({ hs3d: "ping" });
-ok(await wacht(() => window.__ipc.some((m) => m.hs3d === "ready")), "brug werkt: de DMI meldt ready via ipc.postMessage");
+/* geen ping: de DMI meldt zelf ready als HS Net geladen is (rijden.gd vraagt niet, want dan kan HS Net nog leeg zijn) */
+ok(await wacht(() => window.__ipc.some((m) => m.hs3d === "ready")), "brug werkt: de DMI meldt uit zichzelf ready via ipc.postMessage");
+ok(await p.evaluate(() => HS.net.get().ln.length > 0), "bij ready is HS Net echt geladen (ook als het traag binnenkomt)");
 /* lijn-id die niet (meer) bestaat: rijden.gd zoekt dan zelf de lijn in het echte HS Net van de pagina (zoek_lijn) */
 await naar({ ...R.dmi.start, line: "bestaat-niet", lang: "nl" });
 ok(await wacht(() => window.__ipc.some((m) => m.hs3d === "err" && m.why === "lijn")), "onbekende lijn: de DMI meldt fout (lijn)");

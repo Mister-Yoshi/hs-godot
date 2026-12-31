@@ -35,7 +35,6 @@ var webview: Control
 var status: Label
 var melding: Label
 var verstuurd: Array[String] = []  # voor de test: wat er naar de DMI ging
-var _ping := 0.0
 var _gezocht := false
 
 
@@ -69,7 +68,6 @@ func _ready() -> void:
 		_plaats.call_deferred()
 		get_viewport().size_changed.connect(_plaats)
 		webview.connect("ipc_message", bericht)
-		webview.connect("page_load_finished", func(_u): _brug())
 		zeg("HS DMI laden…")
 	else:
 		zeg("Installeer eerst de add-on Godot WRY (AssetLib), dan komt de DMI rechtsonder.")
@@ -83,10 +81,6 @@ func _plaats() -> void:
 	webview.position = vp - dmi_grootte - Vector2(16, 16)
 	if webview.is_inside_tree() and webview.has_method("resize"):
 		webview.call("resize")
-
-
-func _brug() -> void:
-	stuur({"hs3d": "ping"})  # de DMI antwoordt met ready zodra HS Net geladen is
 
 
 func zeg(t: String) -> void:
@@ -170,8 +164,10 @@ func bericht(json: String) -> void:
 		return
 	match String(m.get("hs3d", "")):
 		"ready":
-			if not klaar:
+			# de DMI meldt zelf ready zodra HS Net echt geladen is (niet zelf vragen: dan kan HS Net nog leeg zijn)
+			if not klaar or fase == Fase.LADEN:
 				klaar = true
+				_gezocht = false
 				start()
 		"err":
 			if String(m.get("why", "")) == "lijn" and not _gezocht:
@@ -241,13 +237,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		stuur({"hs3d": "lv", "lv": hendel / 100.0})
 
 
-func _process(dt: float) -> void:
-	# zolang de DMI nog niet klaar is: af en toe vragen of HS Net geladen is
-	if webview and not klaar:
-		_ping += dt
-		if _ping > 1.5:
-			_ping = 0.0
-			_brug()
+func _process(_dt: float) -> void:
 	if status and klaar:
 		var h := "nul"
 		if hendel > 0:
