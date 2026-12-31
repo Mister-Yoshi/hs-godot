@@ -18,6 +18,10 @@ const DMI_URL := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
 
 ## De cabine: daar staat het scherm waar de DMI in past.
 @export var cabine: Node3D
+## Begin van het gebouwde stuk (Route > bouw_van): daar ligt x = 0.
+@export var bouw_van := 0.0
+## Zoveel meter langs de route begint de rit (0 = aan het perron). De DMI begint daar ook.
+@export var begin := 0.0
 ## Is maar een deel van de route gebouwd (Route > bouw_tot)? Dan komt er op tijd een melding.
 @export var bouw_tot := 0.0
 
@@ -38,7 +42,15 @@ var lijn := ""
 var pp := 0.0        # stroomafnemer, 1 = op
 var in_dashboard := true
 var _deur := 0.0
+var grenzen: Array = []
+var niveau := ""       # HTC of HCTS, uit de DMI
+var kv := 0            # netspanning, uit de DMI
+var wissel_kv := {}    # spanningswissel uit de DMI: to, ph, d
+var wissel_niveau := {} # overgang uit de DMI: to, d
 var _vak := Rect2()
+var _hint := ""
+var _panto: Array = []
+var _pan := -1.0
 var naar := ""  # met spoor
 var trein_lengte := 202.0
 var spoor: Array[Vector2] = []
@@ -53,7 +65,7 @@ var _gezocht := false
 func _ready() -> void:
 	if not lees_route():
 		return
-	zet_trein(0.0)
+	zet_trein(begin)
 	status = Label.new()
 	status.position = Vector2(20, 70)
 	status.add_theme_font_size_override("font_size", 18)
@@ -130,6 +142,9 @@ func lees_route() -> bool:
 	naar = "%s, spoor %d" % [j["naar"]["naam"], int(j["naar"]["sp"])]
 	start_bericht = (j["dmi"]["start"] as Dictionary).duplicate(true)
 	start_bericht["lang"] = taal
+	if begin > 0.0:
+		start_bericht["at"] = begin
+	grenzen = j.get("grenzen", [])
 	return true
 
 
@@ -151,7 +166,7 @@ func zet_trein(p: float) -> void:
 		return
 	var y := spoor_y(p)
 	var ys := spoor_y(p - trein_lengte)
-	trein.position = Vector3(p, 0.16, -y)
+	trein.position = Vector3(p - bouw_van, 0.16, -y)
 	trein.rotation = Vector3(0.0, atan2(y - ys, trein_lengte), 0.0)
 
 
@@ -161,6 +176,47 @@ func stuur(m: Dictionary) -> void:
 	if webview:
 		# de DMI is zelf het bovenste venster: postMessage naar zichzelf (zie HS_DMI.html)
 		webview.call("eval", "window.postMessage(%s,location.origin)" % s)
+
+
+## De stroomafnemers van het Nimbus-model op stand a (0 = neer, 1 = op), zelfde maten als setPan() in hs-nimbus3d.js.
+func zet_stroomafnemers(a: float) -> void:
+	if not trein:
+		return
+	if _panto.is_empty():
+		for a1 in trein.find_children("Stroomafnemer * a1", "Node3D", true, false):
+			var n := {"a1": a1, "p0": a1.position}
+			for k in ["a2", "head", "horns"]:
+				n[k] = a1.get_parent().get_node(NodePath(String(a1.name).replace(" a1", " " + k)))
+			_panto.append(n)
+	var t1 := lerpf(0.06, 0.45, a)
+	var t2 := lerpf(0.05, 0.5, a)
+	for n in _panto:
+		var knie: Vector3 = n["p0"] + Vector3(1.5 * cos(t1), 0, 1.5 * sin(t1))
+		var top := knie + Vector3(-1.4 * cos(t2), 0, 1.4 * sin(t2))
+		n["a1"].rotation = Vector3(0, -t1, 0)
+		n["a2"].position = knie
+		n["a2"].rotation = Vector3(0, -(PI - t2), 0)
+		n["head"].position = top
+		n["horns"].position = top + Vector3(0, 0, 0.05)
+
+
+## Wat de machinist bij een grens moet doen. Alleen uit wat de DMI meldt; de DMI bewaakt het zelf ook.
+func _overgang() -> void:
+	var t := ""
+	if wissel_kv:
+		var d := float(wissel_kv["d"])
+		if int(wissel_kv["ph"]) == 0:
+			t = "Over %d m wisselt de spanning naar %d kV. " % [roundi(d / 10.0) * 10, int(wissel_kv["to"])]
+			t += "Stroomafnemer is neer, laat de trein rollen." if pp < 0.05 else "P = stroomafnemer neer"
+		else:
+			t = "Spanningsloos stuk, nog %d m. Stroomafnemer neer houden." % (roundi(d / 10.0) * 10)
+	elif pp < 0.05:
+		t = "%d kV. P = stroomafnemer op" % kv
+	if ack:
+		t = ("Overgang naar %s: spatie = bevestigen. " % wissel_niveau["to"] if wissel_niveau else "Spatie = bevestigen. ") + t
+	if t != _hint:
+		_hint = t
+		zeg(t)
 
 
 func vertrek() -> void:
@@ -219,11 +275,20 @@ func bericht(json: String) -> void:
 			if stops.size():
 				stopbord = float(stops[-1]["pos"])
 			fase = Fase.INSTAPPEN
-			zeg("Instappen in %s. Enter = Vertrek" % van)
+			if begin > 0.0:
+				zeg("Op de vrije baan, %.1f km voor de grens bij %s. Enter = Vertrek" % [(grenzen[0]["x"] - begin) / 1000.0, grenzen[0]["bij"]] if grenzen.size() else "Op de vrije baan. Enter = Vertrek")
+			else:
+				zeg("Instappen in %s. Enter = Vertrek" % van)
 		"st":
 			pos = float(m.get("pos", 0.0))
 			v = float(m.get("v", 0.0))
 			pp = float(m.get("pp", 0.0))
+			niveau = String(m.get("lvl", ""))
+			kv = int(m.get("vs", 0))
+			wissel_kv = m["tc"] if m.get("tc") else {}
+			wissel_niveau = m["tr"] if m.get("tr") else {}
+			if fase == Fase.RIJDEN:
+				_overgang()
 			op = float(m.get("on", 0)) != 0.0
 			noodrem = bool(m.get("eb", false))
 			ack = bool(m.get("ack", false))
@@ -263,6 +328,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				fase = Fase.DEUREN
 				_deur = 2.5
 				zeg("Deuren sluiten…")
+		KEY_P:
+			stuur({"hs3d": "pan", "on": 0 if pp > 0.5 else 1})
 		KEY_V:
 			in_dashboard = not in_dashboard
 			_plaats()
@@ -274,6 +341,9 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _process(dt: float) -> void:
+	if absf(pp - _pan) > 0.004:
+		_pan = pp
+		zet_stroomafnemers(pp)
 	_plaats()
 	if fase == Fase.DEUREN:
 		_deur -= dt

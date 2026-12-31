@@ -27,7 +27,9 @@ export function dmiCab(html) {
   const a = /const\s+CAB\s*=\s*(\[[^;]*\]);/.exec(html), b = /const\s+cabFor\s*=\s*(s=>\{[\s\S]*?return k\});/.exec(html);
   if (!a || !b) throw new Error("CAB of cabFor niet gevonden in HS_DMI.html: is de DMI veranderd? Pas dan alleen dit zoekpatroon aan, niet de regels zelf.");
   const ctx = {}; vm.createContext(ctx); vm.runInContext("var CAB=" + a[1] + ";var cabFor=" + b[1] + ";", ctx, { filename: "HS_DMI.html (CAB, cabFor)" });
-  return { CAB: ctx.CAB, cabFor: (s) => ctx.CAB[ctx.cabFor(s)] };
+  /* lengte van het spanningsloze stuk na een spanningsgrens: ook uit de DMI */
+  const c = /tc=\{to:\+n\.e,d:[^}]*?,l:(\d+),/.exec(html); if (!c) throw new Error("lengte van het spanningsloze stuk niet gevonden in HS_DMI.html");
+  return { CAB: ctx.CAB, cabFor: (s) => ctx.CAB[ctx.cabFor(s)], spanningsloos: +c[1] };
 }
 export const MAIN = [0, -4.5];
 export function yard(n) { n = Math.max(1, n | 0); const y = [0]; for (let i = 1; i < n; i++) y.push(y[i - 1] - (i % 2 ? 12.6 : 4.6)); const c = (y[0] + y[n - 1]) / 2; return y.map((v) => v - c - 2.25); }
@@ -92,11 +94,22 @@ export function build(H, van, naar, DMI) {
   for (let k = 1; k * 1000 < L; k++) borden.push({ soort: "km", tekst: String(k), x: k * 1000, y: r2(latY(k * 1000) + 2.8) });
   const balises = []; if (BORDER) { borden.push({ soort: "systeemgrens", x: BORDER, y: r2(latY(BORDER) + 2.3), boven: next.p === "hcts" ? "CAB" : "HTC", onder: last.p === "hcts" ? "CAB" : "HTC", onderDoorgestreept: true });
     [[BORDER - 500, "BG 1", "aankondiging"], [BORDER, "BG 2", "wissel"]].forEach(([x, n, w]) => [0, 3].forEach((d) => balises.push({ groep: n, rol: w, x: x + d, y: r2(latY(x + d)) }))); }
+  /* grenzen onderweg: beveiliging (CAB/HTC-bord en Eurobalises, zelfde regels als hierboven) en netspanning
+     (aankondiging, stroomafnemer neer, en na het spanningsloze stuk weer op) */
+  const grenzen = [], KV = (e) => (e === "25" || e === "3" ? e + " kV" : "");
+  for (let i = 1; i < segs.length; i++) { const o = segs[i - 1], n = segs[i], x = n.a; if (o.p === n.p && o.e === n.e) continue;
+    grenzen.push({ x, bij: (H.st(P[i]) || {}).n || "", van: { p: o.p, e: o.e }, naar: { p: n.p, e: n.e } });
+    if (o.p !== n.p) { borden.push({ soort: "systeemgrens", x, y: r2(latY(x) + 2.3), boven: n.p === "hcts" ? "CAB" : "HTC", onder: o.p === "hcts" ? "CAB" : "HTC", onderDoorgestreept: true });
+      [[x - 500, "BG 1", "aankondiging"], [x, "BG 2", "wissel"]].forEach(([q, g, w]) => [0, 3].forEach((d) => balises.push({ groep: g, rol: w, x: r2(q + d), y: r2(latY(q + d)) })));
+      if (o.p === "htc") { const s = seinen.filter((z) => z.soort === "blok" && z.x < x - 100).pop(); if (s) { s.cijfer = "BD"; s.bd = true; } } } /* BD: einde van het HTC-gebied */
+    if (o.e !== n.e && KV(o.e) && KV(n.e)) [["aankondiging", x - 500], ["neer", x - 200], ["op", x + DMI.spanningsloos]].forEach(([t, q]) => borden.push({ soort: "spanning", teken: t, tekst: t === "op" || t === "aankondiging" ? KV(n.e) : "", x: r2(q), y: r2(latY(q) + 2.6) })); }
+  /* in HCTS staan geen lichtseinen: het sein staat in de cabine */
+  for (let i = seinen.length - 1; i >= 0; i--) if (seinen[i].soort === "blok" && segAt(seinen[i].x).p === "hcts") seinen.splice(i, 1);
   const lab = H.lab ? H.lab(f.l, false) : f.l.cat + " " + f.l.nr;
   return { versie: 1, gemaakt: new Date().toISOString(), eenheden: "meter; x langs de route, y links, z omhoog (UE: X=x·100, Y=−y·100, Z=z·100)",
     lijn: { id: f.l.id, label: lab, cat: f.l.cat, nr: f.l.nr, materieel: f.l.mt || "", richting: f.dir }, trein: { soort: "nimbus", naam: "Nimbus TGV", lengte: 202, rijtuigen: 8 },
     lengte: r2(L), van: SA, naar: SB, spoorstukken: S2, daarna: next, wisselstraten: { vertrek: TA, aankomst: TB },
-    rijdraadHoogte: 5.65, sporen, perrons: PA.concat(PB), portalen, seinen, borden, balises,
+    rijdraadHoogte: 5.65, sporen, perrons: PA.concat(PB), portalen, seinen, borden, balises, grenzen, spanningsloos: DMI.spanningsloos,
     dmi: { url: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", start: { hs3d: "start", line: f.l.id, dir: f.dir, from: SA.id, to: SB.id, train: "nimbus", lim } } };
 }
 

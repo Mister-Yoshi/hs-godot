@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/rutledge.tscn" id="1_basis"]
+
+[node name="Systeemgrens" instance=ExtResource("1_basis")]
+
+[node name="Route" parent="." index="2"]
+route_bestand = "res://data/route-delft-ziche-alpe.json"
+bouw_van = 56388.0
+bouw_tot = 76388.0
+
+[node name="Kijken" parent="." index="6"]
+plek = "HST 166 naar Alpe · 5 km voor de grens bij Hasluisin · ochtend 07:42"
+
+[node name="Rijden" parent="." index="7"]
+route_bestand = "res://data/route-delft-ziche-alpe.json"
+bouw_van = 56388.0
+begin = 56388.0
+bouw_tot = 76388.0

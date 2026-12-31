@@ -15,7 +15,9 @@ extends Node3D
 		if is_inside_tree():
 			bouw()
 
-## Alleen de eerste zoveel meter bouwen (0 = alles). Voor lange HSL-ritten.
+## Alleen een stuk van de route bouwen, in meters langs de route (tot = 0: alles). Voor lange HSL-ritten.
+## `bouw_van` wordt x = 0 in Godot; er wordt ook 1,5 km ervoor gebouwd, zodat je achterom kunt kijken.
+@export var bouw_van := 0.0
 @export var bouw_tot := 0.0
 
 const Landschap := preload("res://scripts/landschap.gd")
@@ -134,6 +136,9 @@ func is_hsl(x: float) -> bool:
 
 ## Alleen het eerste stuk van de route bouwen (bouw_tot): alles wat verder ligt gaat uit de lijsten.
 func knip() -> void:
+	if bouw_van > 0.0:
+		_verschuif()
+		return
 	if bouw_tot <= 0.0 or bouw_tot >= R["lengte"]:
 		return
 	var uit := []
@@ -152,6 +157,34 @@ func knip() -> void:
 		R[k] = R[k].filter(func(o): return o["x"] <= bouw_tot)
 	R["perrons"] = R["perrons"].filter(func(o): return o["x1"] <= bouw_tot)
 	R["lengte"] = bouw_tot
+
+
+## Een stuk midden op de vrije baan: alles tussen bouw_van − 1500 en bouw_tot, en daarna opgeschoven zodat bouw_van op 0 ligt
+## (dicht bij 0 rekent Godot het nauwkeurigst).
+func _verschuif() -> void:
+	var a := bouw_van - 1500.0
+	var b: float = bouw_tot if bouw_tot > bouw_van else float(R["lengte"])
+	var uit := []
+	for s in R["sporen"]:
+		var pts: Array = s["pts"]
+		if pts[-1][0] <= a or pts[0][0] >= b:
+			continue
+		if s["soort"] == "doorgaand":  # recht: alleen begin en eind afknippen
+			pts = [[maxf(pts[0][0], a), pts[0][1]], [minf(pts[-1][0], b), pts[-1][1]]]
+		uit.append({"id": s["id"], "soort": s["soort"], "pts": pts.map(func(q): return [q[0] - bouw_van, q[1]])})
+	R["sporen"] = uit
+	for k in ["portalen", "seinen", "borden", "balises"]:
+		R[k] = R[k].filter(func(o): return o["x"] >= a and o["x"] <= b)
+		for o in R[k]:
+			o["x"] -= bouw_van
+	R["perrons"] = R["perrons"].filter(func(o): return o["x0"] >= a and o["x1"] <= b)
+	for o in R["perrons"]:
+		o["x0"] -= bouw_van
+		o["x1"] -= bouw_van
+	for g in R["spoorstukken"]:
+		g["a"] -= bouw_van
+		g["b"] -= bouw_van
+	R["lengte"] = b - bouw_van
 
 
 ## HSL-dwarsligger: twee betonblokken met een stalen staaf ertussen, en de railbevestiging.
@@ -179,6 +212,49 @@ static func _vast(k: Color, ruw: float, metaal: float) -> StandardMaterial3D:
 	m.roughness = ruw
 	m.metallic = metaal
 	return m
+
+
+## Vlak bordje dwars op het spoor, naar de trein toe (kijkend in de rijrichting): midden, maten, draai in het vlak (rad).
+func plaat(naam: String, x: float, y: float, z: float, b: float, h: float, m: Material, draai := 0.0, dik := 0.02) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(dik, h, b)
+	los(naam, mesh, Transform3D(Basis(Vector3.RIGHT, draai), p(x, y, z)), m)
+
+
+## CAB of HTC: zwart vierkant met witte binnenrand; het systeem dat ophoudt is wit doorgestreept (ontwerp B, zoals op de site).
+func systeembord(x: float, y: float, z: float, t: String, streep: bool) -> void:
+	var zw := mat("bordzwart", Color(0.015, 0.015, 0.015), 0.6)
+	var w := mat("bordwit", Color(0.95, 0.95, 0.95), 0.5, 0.0, 0.35)
+	plaat("Bord %s" % t, x, y, z, 1.2, 1.2, zw)
+	for s in [-1.0, 1.0]:
+		plaat("rand", x - 0.012, y, z + 0.52 * s, 1.09, 0.05, w)
+		plaat("rand", x - 0.012, y + 0.52 * s, z, 0.05, 1.09, w)
+	var l := tekst(t, p(x - 0.026, y, z), 0.62)
+	l.rotation.y = -PI / 2
+	if streep:  # van linksonder naar rechtsboven
+		plaat("streep zwart", x - 0.032, y, z, 1.10, 0.19, zw, PI / 4)
+		plaat("streep", x - 0.044, y, z, 1.14, 0.12, w, PI / 4)
+
+
+## Bovenleidingsbord: blauwe ruit met witte rand. Aankondiging = twee liggende strepen, neer = één liggende, op = één staande.
+func spanningsbord(x: float, y: float, teken: String, t: String) -> void:
+	var blauw := mat("bordblauw", Color(0.02, 0.10, 0.42), 0.5, 0.0, 0.25)
+	var w := mat("bordwit", Color(0.95, 0.95, 0.95), 0.5, 0.0, 0.35)
+	var mast_ := mat("mast", Color(0.44, 0.47, 0.51), 0.5, 0.6)
+	los("Spanningsbord paal", BoxMesh.new(), blok_t(x + 0.1, y, 2.0, 0.0, 0.12, 4.0, 0.12), mast_)
+	plaat("Spanningsbord %s" % teken, x, y, 3.7, 1.0, 1.0, w, PI / 4)
+	plaat("ruit", x - 0.012, y, 3.7, 0.9, 0.9, blauw, PI / 4)
+	if teken == "op":
+		plaat("teken", x - 0.026, y, 3.7, 0.14, 0.66, w)
+	elif teken == "neer":
+		plaat("teken", x - 0.026, y, 3.7, 0.66, 0.14, w)
+	else:
+		plaat("teken", x - 0.026, y + 0.17, 3.82, 0.36, 0.13, w)
+		plaat("teken", x - 0.026, y - 0.17, 3.58, 0.36, 0.13, w)
+	if t != "":
+		plaat("onderbord", x, y, 2.62, 1.0, 0.42, w)
+		var l := tekst(t, p(x - 0.02, y, 2.62), 0.48, Color.BLACK)
+		l.rotation.y = -PI / 2
 
 
 ## Ballastbed van 1 m lang en 1 hoog, met schuine kanten (halve breedte boven en onder).
@@ -225,8 +301,8 @@ func bouw() -> void:
 	var ballast_h := []
 	var bed_h := []
 	for s in R["sporen"]:
-		var h := is_hsl(s["pts"][0][0])
 		for st in stukken(s["pts"], 4.0):
+			var h := is_hsl(st[0])
 			var c := cos(st[2])
 			var sn := sin(st[2])
 			for o in [-0.7175, 0.7175]:
@@ -238,7 +314,7 @@ func bouw() -> void:
 				continue
 			(ballast_h if h else ballast).append(blok_t(st[0], st[1], -0.28, st[2], st[3] + 0.05, 0.3, 1.0))
 		for st in stukken(s["pts"], 0.6):
-			if h:
+			if is_hsl(st[0]):
 				liggers_h.append(Transform3D(Basis(Vector3.UP, st[2]), p(st[0], st[1], -0.075)))
 				continue
 			liggers.append(blok_t(st[0], st[1], -0.06, st[2], 0.26, 0.16, 2.6))
@@ -298,7 +374,8 @@ func bouw() -> void:
 			los("Sein %s lamp %s" % [s["naam"], k], bol, blok_t(s["x"] - 0.14, s["y"], 5.75 - i * 0.55, 0.0, 0.32, 0.32, 0.32), m)
 			i += 1
 		if String(s.get("cijfer", "")) != "":
-			var c := tekst(String(s["cijfer"]), p(s["x"] - 0.12, s["y"], 6.45), 0.6, Color(1.0, 0.8, 0.1))
+			# BD (blauw) = einde van het HTC-gebied
+			var c := tekst(String(s["cijfer"]), p(s["x"] - 0.12, s["y"], 6.45), 0.6, Color(0.35, 0.6, 1.0) if s.get("bd", false) else Color(1.0, 0.8, 0.1))
 			c.rotation.y = -PI / 2
 
 	# 5. borden: stopbord en kilometerpaaltjes (dwars op het spoor, leesbaar vanuit de cabine)
@@ -313,12 +390,29 @@ func bouw() -> void:
 			los("Km %s" % b["tekst"], kubus, blok_t(b["x"], b["y"], 1.2, 0.0, 0.05, 0.7, 0.5), wit)
 			var kt := tekst(String(b["tekst"]), p(b["x"] - 0.04, b["y"], 1.2), 0.6, Color.BLACK)
 			kt.rotation.y = -PI / 2
+		elif b["soort"] == "systeemgrens":
+			los("Grens paal", kubus, blok_t(b["x"] + 0.1, b["y"], 2.3, 0.0, 0.14, 4.6, 0.14), mast)
+			systeembord(b["x"], b["y"], 4.0, b["boven"], false)
+			systeembord(b["x"], b["y"], 2.7, b["onder"], b.get("onderDoorgestreept", true))
+		elif b["soort"] == "spanning":
+			spanningsbord(b["x"], b["y"], b["teken"], b.get("tekst", ""))
+	var geelm := mat("balise", Color(1.0, 0.79, 0.09), 0.6)
+	for b in R["balises"]:
+		los("Eurobalise %s" % b["groep"], kubus, blok_t(b["x"], b["y"], 0.1, 0.0, 0.5, 0.12, 0.36), geelm)
 
 	# 6. land: bomen, gras, akkers, hekken en de stad (scripts/landschap.gd); vaste "toeval", elke keer gelijk
 	var randen := []
 	for po in R["portalen"]:
 		randen.append([float(po["x"]), float(po["ylinks"]), float(po["yrechts"])])
 	var land := Landschap.new()
-	land.hsl = is_hsl(R["lengte"] * 0.5)
+	for sp in R["spoorstukken"]:
+		if sp["hsl"]:
+			land.hsl_van = minf(land.hsl_van, sp["a"])
+			land.hsl_tot = maxf(land.hsl_tot, sp["b"])
+	if is_hsl(1.0e9):
+		land.hsl_tot = INF
+	if is_hsl(-1.0e9):
+		land.hsl_van = -INF
+	land.s0 = -bouw_van
 	land.stad_grootte = clampf(float(R["van"]["n"]) / 16.0, 0.0, 1.0)
 	land.bouw($Gebouwd, R["lengte"], randen)

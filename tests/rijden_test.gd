@@ -46,5 +46,22 @@ func _initialize():
 	ok(g._wissels.size() == 10, "tikken op de wissels van vertrek en aankomst")
 	var c = n.get_node("Trein/Cabine"); var vak: Rect2 = c.dmi_vak(); var vp = root.get_visible_rect().size
 	ok(vak.has_area() and Rect2(Vector2.ZERO, vp).encloses(vak) and absf(vak.size.aspect() - 4.0 / 3.0) < 0.03, "de DMI past in het dashboard: %s van %s" % [vak, vp])
+	# grens HTC/3 kV -> HCTS/25 kV: alleen wat de DMI meldt
+	var z = load("res://scenes/systeemgrens.tscn").instantiate(); root.add_child(z)
+	await process_frame
+	var q = z.get_node("Rijden"); var tr: Node3D = z.get_node("Trein"); var g0 = q.grenzen[0].x
+	ok(absf(tr.position.x) < 0.01, "de rit begint op x = 0, 5 km voor de grens")
+	q.bericht('{"hs3d":"ready"}'); ok(absf(JSON.parse_string(q.verstuurd[-1]).at - q.begin) < 0.1, "de DMI begint op dezelfde plek (at)")
+	q.bericht('{"hs3d":"route","stops":[{"pos":0,"id":"a"},{"pos":131600,"id":"b"}]}'); q.vertrek()
+	q.bericht(JSON.stringify({"hs3d":"st","v":150,"pos":g0-1500,"on":1,"lvl":"HTC","vs":3,"pp":1,"cab":{"t":""},"eb":false,"ack":false,"tc":{"to":25,"ph":0,"d":1500},"tr":{"to":"HCTS","d":1500}}))
+	ok(q.melding.text.contains("25 kV") and q.melding.text.contains("P = stroomafnemer neer"), "aankondiging: " + q.melding.text)
+	toets(q, KEY_P); ok(q.verstuurd[-1] == '{"hs3d":"pan","on":0}', "P: stroomafnemer neer naar de DMI")
+	q.bericht(JSON.stringify({"hs3d":"st","v":150,"pos":g0+100,"on":1,"lvl":"HCTS","vs":3,"pp":0,"cab":{"t":""},"eb":false,"ack":false,"tc":{"to":25,"ph":1,"d":300},"tr":null}))
+	ok(q.melding.text.contains("Spanningsloos") and absf(tr.position.x - 5100.0) < 1.0, "in het spanningsloze stuk: " + q.melding.text)
+	q.bericht(JSON.stringify({"hs3d":"st","v":150,"pos":g0+450,"on":1,"lvl":"HCTS","vs":25,"pp":0,"cab":{"t":""},"eb":false,"ack":false,"tc":null,"tr":null}))
+	ok(q.melding.text == "25 kV. P = stroomafnemer op", "na het bord: " + q.melding.text)
+	toets(q, KEY_P); ok(q.verstuurd[-1] == '{"hs3d":"pan","on":1}', "P: stroomafnemer weer op")
+	var namen := []; for k in z.get_node("Route/Gebouwd").get_children(): namen.append(String(k.name))
+	ok(namen.any(func(s): return s.begins_with("Bord CAB")) and namen.any(func(s): return s.begins_with("Bord HTC")) and namen.any(func(s): return s.begins_with("Eurobalise")), "CAB-bord, doorgestreept HTC-bord en Eurobalises staan er")
 	print("%s" % ("alles goed" if fout == 0 else "%d fout" % fout))
 	quit(fout)

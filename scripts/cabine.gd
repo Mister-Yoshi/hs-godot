@@ -242,7 +242,7 @@ func _process(dt: float) -> void:
 		kracht = "tractie %d%%" % rijden.hendel
 	elif rijden.hendel < 0:
 		kracht = "rem %d%%" % -rijden.hendel
-	_rechts.text = "TREIN\nhendel  %s\nstroomafnemer  %s\ndeuren  %s\n%s" % [kracht, "op" if rijden.pp > 0.95 else "neer", "dicht" if rijden.fase == rijden.Fase.RIJDEN else ("sluiten" if rijden.fase == rijden.Fase.DEUREN else "open"), "NOODREM" if rijden.noodrem else ""]
+	_rechts.text = "TREIN   %s   %s\nhendel  %s\nstroomafnemer  %s\ndeuren  %s\n%s" % [rijden.niveau, ("%d kV" % rijden.kv) if not (rijden.wissel_kv and int(rijden.wissel_kv["ph"]) == 1) else "0 kV", kracht, "op" if rijden.pp > 0.95 else ("neer" if rijden.pp < 0.05 else "beweegt"), "dicht" if rijden.fase == rijden.Fase.RIJDEN else ("sluiten" if rijden.fase == rijden.Fase.DEUREN else "open"), "NOODREM" if rijden.noodrem else ""]
 
 
 static func _km(m: float) -> String:
