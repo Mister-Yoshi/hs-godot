@@ -159,7 +159,8 @@ func _kaart() -> void:
 				_knop(Rect2(498, 520, 46, 58), "›", VLAK, func(): baas.wissel_keus(kies, 1), true, 34)
 				draw_style_box(_doos(GEEL, 8), Rect2(440, 524, 52, 50))
 				_t(Vector2(440, 559), str(sp_), 28, Color("0a1226"), true, 52, HORIZONTAL_ALIGNMENT_CENTER)
-				uit = "Rangeren" + (", eerst kopmaken" if b["kop"] else "") + ". Kies je spoor"
+				if "tc" in b["pad"]:
+					uit = "Rangeren" + (", eerst kopmaken" if b["kop"] else "") + ". Kies je spoor"
 			_t(Vector2(28, 580), _kort(uit, 500.0 if not sp_ else 350.0, 20), 20, DOF)
 		else:
 			_t(Vector2(28, 560), "Tik een station aan, of kies een cijfer", 24, DOF)

@@ -10,6 +10,9 @@ var bocht                     # baan.gd Bocht
 var begin := 0.0              # plek van x = 0 langs de route
 var van := 0.0
 var tot := 0.0
+var zaad := 0                 # elk baanvak zijn eigen toeval
+var anders: Array = []        # andere sporen in de buurt: [punten in de wereld, echt begin?, echt eind?], zie wereldkaart.gd en ernaast()
+var zak := true               # zakt het land weg waar een ander baanvak het land legt?
 var stations: Array = []      # [x (lokaal), grootte van de stad 0..1]
 static var _boom := {}
 static var _hek: ArrayMesh
@@ -21,7 +24,7 @@ static var _lapjes: Array = []
 func stuk(naar: Node3D) -> void:
 	ouder = naar
 	_zaai()
-	rng.seed = hash([151, roundi(begin + van)])
+	rng.seed = hash([151, zaad, roundi(begin + van)])
 	grond()
 	bomen()
 	gras_en_hek()
@@ -46,8 +49,51 @@ static func heuvel(r: FastNoiseLite, afstand: float, w: Vector2) -> float:
 	return -0.36 if f <= 0.0 else -0.36 + f * (14.0 + 150.0 * maxf(0.0, r.get_noise_2d(w.x, w.y) + 0.28))
 
 
+## Hoe ver is het naar het dichtstbijzijnde andere spoor, en hoeveel meter lig je binnen het land daarvan? (niet voor zijn begin of na zijn eind)
+func ernaast(w: Vector2) -> Vector2:
+	var best := INF
+	var binnen := -1.0
+	for e: Array in anders:
+		var l: PackedVector2Array = e[0]
+		var n := l.size()
+		for i in n - 1:
+			var a := l[i]
+			var d := l[i + 1] - a
+			var len2 := d.length_squared()
+			var t := (w - a).dot(d) / len2
+			var q := w.distance_squared_to(a + d * clampf(t, 0.0, 1.0))
+			if q < best:
+				best = q
+				binnen = INF
+				if e[1] and i < 12:
+					binnen = (w - l[0]).dot((l[1] - l[0]).normalized())
+				if e[2] and i > n - 14:
+					binnen = minf(binnen, (l[n - 1] - w).dot((l[n - 1] - l[n - 2]).normalized()))
+	return Vector2(sqrt(best), binnen)
+
+
+## Zoveel zakt het land hier weg: dichter bij een ander spoor ligt het land van dat spoor.
+static func zakt(y: float, q: Vector2) -> float:
+	return 1.4 * smoothstep(0.0, 14.0, minf(absf(y) - q.x, q.y * 0.6))
+
+
+func bezet(x: float, y: float, marge := 0.0) -> bool:
+	if super(x, y, marge):
+		return true
+	if anders.is_empty():
+		return false
+	var q := ernaast(bocht.wereld(x, y))
+	return q.x < 14.0 + marge or zak and zakt(y, q) > 0.0
+
+
 func hoogte(x: float, y: float) -> float:
-	var h := -0.36 if absf(y) <= 220.0 else heuvel(ruis, absf(y), bocht.wereld(x, y))
+	var af := absf(y)
+	var weg := 0.0
+	if anders:
+		var q := ernaast(bocht.wereld(x, y))
+		af = minf(af, q.x)
+		weg = zakt(y, q) if zak else 0.0
+	var h := -weg - 0.36 if af <= 220.0 else heuvel(ruis, af, bocht.wereld(x, y)) - weg
 	var c := insnijding(x)
 	if c != 0.0:
 		h += c * clampf((absf(y) - talud_begin(signf(y))) / (absf(c) * TALUD), 0.0, 1.0) * (1.0 - smoothstep(380.0, 600.0, absf(y)))
@@ -64,7 +110,7 @@ func is_hsl(x: float) -> bool:
 func insnijding(x: float) -> float:
 	for q in hsl:
 		if x > q[0] and x < q[1]:
-			return clampf(ruis.get_noise_2d((begin + x) * 1.1, 5000.0) * 22.0 + 1.2, -4.5, 7.0) * smoothstep(100.0, 700.0, minf(x - q[0], q[1] - x))
+			return clampf(ruis.get_noise_2d((begin + x) * 1.1, 5000.0 + zaad * 900.0) * 22.0 + 1.2, -4.5, 7.0) * smoothstep(100.0, 700.0, minf(x - q[0], q[1] - x))
 	return 0.0
 
 
@@ -100,7 +146,7 @@ func grond() -> void:
 		ys.erase(0.0)
 		ys.sort()
 	var n := ys.size()
-	var nx := roundi((tot - van) / (25.0 if snel else 50.0))
+	var nx := maxi(1, roundi((tot - van) / (25.0 if snel else 50.0)))
 	var dx := (tot - van) / nx
 	# één rij en kolom extra aan elke kant: zo kloppen de normalen ook op de naad
 	var pl := []
@@ -244,8 +290,8 @@ func bomen() -> void:
 				while y < 420.0:
 					var px := x + r.randf_range(-4.5, 4.5)
 					var py: float = kant * (y + r.randf_range(-4.5, 4.5))
-					if bos.get_noise_2d(begin + px, py) > 0.24 and r.randf() < 0.85:
-						var d := soortruis.get_noise_2d(begin + px, py)
+					if bos.get_noise_2d(begin + px + zaad * 9000.0, py) > 0.24 and r.randf() < 0.85:
+						var d := soortruis.get_noise_2d(begin + px + zaad * 9000.0, py)
 						zet.call("den" if d > 0.12 else ("berk" if r.randf() < 0.22 else ("loof1" if r.randf() < 0.6 else "loof2")), px, py, r.randf_range(0.75, 1.35), r)
 					y += 9.0 + y * 0.012
 		x += 9.0
@@ -255,7 +301,7 @@ func bomen() -> void:
 	var kr := RandomNumberGenerator.new()
 	for iu in range(floori((begin + van) * c / KAVEL.x) - 2, floori((begin + tot) * c / KAVEL.x) + 3):
 		for iv in range(floori((begin + van) * si / KAVEL.y) - 6, floori((begin + tot) * si / KAVEL.y) + 7):
-			kr.seed = hash([iu, iv])
+			kr.seed = hash([iu, iv, zaad])
 			var keus := kr.randf()
 			if keus > 0.42:
 				continue
@@ -319,6 +365,8 @@ func gras_en_hek() -> void:
 			continue
 		var o := open(x + 25.0, 520.0, 521.0) > 0.5
 		for kant in [-1.0, 1.0]:
+			if anders and bezet(x + 25.0, kant * (rand_bij(x + 25.0, kant) + 9.0), 2.0):
+				continue
 			if open(x, 220.0, 221.0) > 0.5:
 				var r := maxf(rand_bij(x, kant), rand_bij(x + 50.0, kant)) + 1.3
 				var mi := MultiMeshInstance3D.new()

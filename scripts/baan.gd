@@ -16,8 +16,10 @@ var _k := PackedFloat64Array()
 var lengte := 0.0
 
 
-func _init(b: Array, l: float) -> void:
+func _init(b := [], l := 0.0, begin := PackedFloat64Array([0.0, 0.0, 0.0])) -> void:
 	bogen = b
+	if l <= 0.0:                  # baan_om.gd en baan_rit.gd rekenen met de baan van een ander
+		return
 	lengte = l
 	var n := int((l + 2.0 * VOOR) / STAP) + 2
 	for a in [_x, _y, _h, _k]:
@@ -29,9 +31,9 @@ func _init(b: Array, l: float) -> void:
 			var s: float = i * STAP - VOOR
 			_k[i] += q["k"] * clampf(minf(s - q["a"], q["b"] - s) / q["o"], 0.0, 1.0)
 	var o := int(VOOR / STAP)      # begin van de rit = oorsprong, recht vooruit
-	_x[o] = 0.0
-	_y[o] = 0.0
-	_h[o] = 0.0
+	_x[o] = begin[0]
+	_y[o] = begin[1]
+	_h[o] = begin[2]
 	for i in range(o + 1, n):
 		_h[i] = _h[i - 1] + (_k[i - 1] + _k[i]) * 0.5 * STAP
 		var m := _h[i - 1] + (_k[i - 1] * 3.0 + _k[i]) * 0.125 * STAP

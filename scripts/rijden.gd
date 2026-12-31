@@ -256,7 +256,6 @@ func koppel_stel() -> bool:
 	trein.tweede_stel(dubbel)
 	if trein.route:
 		trein.route.lang = lang()
-	rijweg._donker()
 	zet_trein(pos)
 	if klaar and rijweg.vrij() and fase == Fase.INSTAPPEN:
 		start()
@@ -271,6 +270,8 @@ func _bericht() -> Dictionary:
 		if g.get("rang", false):          # rangeren: geen lijn uit HS Net, de DMI rijdt in stand SH
 			return {"hs3d": "start", "rang": {"len": stopbord - kopmaat() - vanaf, "van": haltes[0]["naam"], "naar": haltes[1]["naam"]}, "train": "nimbus", "lang": taal}
 		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"].map(func(z): return {"a": z["a"] - kopmaat(), "b": z["b"] + kopmaat(), "v": z["v"]}), "lang": taal}
+		if g["line"] == null:             # geen lijn stopt op allebei: de DMI neemt het baanvak zelf uit HS Net
+			b["vrij"] = 1
 		if begin_bij > 0.5:
 			b["at"] = begin_bij
 		return b

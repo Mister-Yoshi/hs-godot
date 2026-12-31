@@ -23,7 +23,6 @@ var log: Array = []           # [wie ("vl", "ik", "sys"), tekst]
 var scherm: Control
 var _vp: SubViewport
 var _groot: TextureRect
-var _dicht: ColorRect
 var _tel := 0.0
 var _straks := Callable()
 var _sein_aan := -1
@@ -74,11 +73,6 @@ func begin(r) -> void:
 		_groot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_groot.visible = false
 		_groot.gui_input.connect(_muis)
-		_dicht = ColorRect.new()
-		_dicht.color = Color(0, 0, 0, 0)
-		_dicht.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_dicht.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rijden.scherm.add_child.call_deferred(_dicht)
 		rijden.scherm.add_child.call_deferred(_groot)
 
 
@@ -116,8 +110,12 @@ func bekijk(naar: String) -> Dictionary:
 
 ## De andere treinen langs deze rit.
 func _verkeer() -> void:
+	var laat := {}                # wie te laat was, blijft te laat
 	if verkeer:
 		klok = verkeer.klok
+		for t in verkeer.treinen:
+			if t["uitstel"] > 0.5:
+				laat[t["rit"]["vi"]] = t["uitstel"]
 		route.stroom.wereld.verkeer = null
 		verkeer.free()
 	if _treinen.is_empty() or route.drukte <= 0.0:
@@ -125,7 +123,7 @@ func _verkeer() -> void:
 	verkeer = preload("res://scripts/verkeer.gd").new()
 	verkeer.name = "Verkeer"
 	route.add_child(verkeer)
-	verkeer.begin(rijden, route.R, _treinen, klok)
+	verkeer.begin(rijden, route.R, _treinen, klok, laat)
 	route.stroom.wereld.verkeer = verkeer
 	if dag:
 		verkeer.licht(dag.donker)
@@ -150,17 +148,23 @@ func _parkeer() -> void:
 func sporen(naar: String) -> Array:
 	if naar == "tc":
 		return range(1, g.TC_Y.size() + 1).filter(func(i): return not vloot.has(i))
-	if plaats == "tc":
-		return range(1, int(g.st[naar]["n"]) + 1)
-	return []
+	return range(1, int(g.st[naar]["n"]) + 1)
 
 
+var _keus_voor := ""
 func keus(naar: String) -> int:
 	var b := sporen(naar)
 	if b.is_empty():
 		return 0
 	if not spoor_keus in b:
-		spoor_keus = 3 if naar == "tc" and 3 in b else (8 if naar != "tc" and 8 in b else b[0])
+		spoor_keus = 0
+	if spoor_keus == 0 or naar != _keus_voor:      # nog niets gekozen: het spoor van HS Net
+		_keus_voor = naar
+		if naar == "tc" or plaats == "tc":
+			spoor_keus = 3 if naar == "tc" and 3 in b else (8 if 8 in b else b[0])
+		else:
+			var d := bekijk(naar)
+			spoor_keus = int(g.lijn(d["pad"][-2], naar)["naar"]) if d else b[0]
 	return spoor_keus
 
 
@@ -307,7 +311,7 @@ func _antwoord(b: Dictionary) -> void:
 		zeg("vl", "%s, rijweg ingesteld naar %s, spoor %d. Rangeren, hoogstens 40.%s" % [TREIN, naam(doel), spoor_keus, " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else ""])
 		return
 	var t := "%s, rijweg ingesteld naar %s" % [TREIN, naam(doel)]
-	t += ", spoor %d." % int(g.lijn(plaats, eerste)["naar"]) if eerste == doel else ". Eerste halte %s, spoor %d." % [naam(eerste), int(g.lijn(plaats, eerste)["naar"])]
+	t += ", spoor %d." % spoor_keus if eerste == doel else ". Eerste halte %s, spoor %d." % [naam(eerste), int(g.lijn(plaats, eerste)["naar"])]
 	_volgend_deel()
 	t += " Eerst kopmaken: vertrek vanuit de andere cabine." if wacht_kop else " Goede reis."
 	zeg("vl", t)
@@ -325,10 +329,9 @@ func _volgend_deel() -> void:
 	if om:
 		af = -af
 	trein.voor = nieuw
-	var R: Dictionary = g.rangeer(deel[1] == "tc", sp, spoor_keus) if "tc" in deel else g.rit(deel, sp)
+	var R: Dictionary = g.rangeer(deel[1] == "tc", sp, spoor_keus) if "tc" in deel else g.rit(deel, sp, spoor_keus if delen.is_empty() else 0)
 	if R.has("rang"):
 		R["rang"]["sp"] = sp if deel[1] == "tc" else spoor_keus
-	_donker()
 	var x0: float = R["haltes"][0]["x"] if R.has("haltes") else 0.0
 	route.nieuwe_rit(R, x0 + af + rijden.kopmaat())
 	rijden.zet_rit(R)
@@ -359,12 +362,6 @@ func _sein(i: int, aan: bool) -> void:
 		return
 	route.stroom.sein(i, aan)
 	_sein_aan = i if aan else -1
-
-
-## Even zwart: de wissels gaan om en de wereld wordt opnieuw opgebouwd.
-func _donker() -> void:
-	if _dicht:
-		_dicht.color.a = 1.0
 
 
 ## De machinist gaat zitten in cabine nr.
@@ -516,8 +513,6 @@ func _process(dt: float) -> void:
 			_straks = Callable()
 			if f.is_valid():
 				f.call()
-	if _dicht and _dicht.color.a > 0.0:
-		_dicht.color.a = maxf(0.0, _dicht.color.a - minf(dt, 0.05) * 1.6)
 	if _groot:
 		var w: Vector2 = get_viewport().get_visible_rect().size
 		var b := minf(w.x * 0.36, w.y * 0.80)

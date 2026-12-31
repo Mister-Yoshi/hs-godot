@@ -463,7 +463,7 @@ func seinen_langs() -> void:
 			opschrift("BD", s["x"], s["y"], 3.05, -0.09, 0.30, Color(0.35, 0.62, 1.0), false, 900.0)
 		var groen_: Mesh = vormen["Sein_%s%s" % [vrij_, smal]]
 		var rood_: Mesh = vormen["Sein_stop" + smal]
-		vertrekseinen.append({"soort": s["soort"], "halte": s.get("halte", -1), "x": s["xr"], "om": s.get("om", false), "spoor": s.get("spoor", 0), "zet": func(vrij: bool):
+		vertrekseinen.append({"soort": s["soort"], "id": s.get("id", ""), "halte": s.get("halte", -1), "x": s["xr"], "om": s.get("om", false), "spoor": s.get("spoor", 0), "zet": func(vrij: bool):
 			mi.mesh = groen_ if vrij else rood_})
 	for b in R["borden"]:
 		match String(b["soort"]):

@@ -55,7 +55,7 @@ De HSL-rit is 74 km; de scène bouwt de eerste 20 km (*Route > Bouw Tot* en *Rij
 De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per portaal). Code: `scripts/bovenleiding.gd`.
 
 ## Vrij rijden in het gewest Rutledge
-`scenes/gewest.tscn` (**F5**, de gewone start van de game): 15 stations, 20 baanvakken, 954 km, op de echte afstanden van HS Net. Je begint in Rutledge Centraal op spoor 8, met het vertreksein op rood.
+`scenes/gewest.tscn` (**F5**, de gewone start van de game): één open wereld met 15 stations, 21 baanvakken en 1016 km spoor, op de echte afstanden van HS Net. Je begint in Rutledge Centraal op spoor 8, met het vertreksein op rood.
 
 1. **T** = GSM-R. Tik op de kaart een station aan (of druk op het cijfer van een station hiernaast) en **Vraag rijweg** (Enter). HS Net bepaalt de route.
 2. De verkeersleiding stelt de rijweg in één keer in tot je bestemming. Het vertreksein gaat op groen; **Enter** sluit het gesprek, nog eens **Enter** = vertrek.
@@ -67,11 +67,12 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 - **J** = bij stilstand springen naar 4,5 km voor de volgende halte (HSL: 7,5 km). **R** = terug naar het laatste station. **ALARM** = noodoproep, met volle rem.
 - **U** = tweede stel aan- of afkoppelen, aan het perron. Met 404 m stop je bij het stopbord plus 101 m, zodat de trein midden op het perron staat. Het tweede stel is dicht: kopmaken doe je dan met **Enter** (je loopt over het perron). De perrons zijn 430 m lang.
 - **Z** = naar het volgende dagdeel, **Shift + Z** = de echte tijd van je computer.
-- Herentals – Pullos kan niet: daar rijdt in HS Net geen lijn die aan beide kanten stopt, en de DMI rijdt altijd op een lijn. Daarom staat op de DMI ook het nummer van de lijn die daar rijdt.
+- **Je spoor kiezen**: op de GSM-R staat naast je bestemming het aankomstspoor van HS Net; met ‹ › (of de pijltjes) kies je een ander.
+- **Herentals – Pullos** is een vrije rit: daar stopt geen lijn van HS Net op allebei. De DMI neemt het baanvak dan zelf uit HS Net (`vrij`).
 
 **Waar wat staat.** `tools/gewest.mjs` haalt het gewest uit de echte `hs-net.js` (`data/gewest-rutledge.json`): stations, baanvakken, sporen per lijn, alle routes, en aan welke kant van een station een baanvak ligt (uit de lijnen die er doorheen rijden). `scripts/gewest.gd` maakt van een route een rit; elk station heeft een vaste ligging, dus het staat er in beide rijrichtingen hetzelfde bij. `scripts/rijweg.gd` is de verkeersleiding, `scripts/gsmr.gd` tekent het scherm (ontwerp C met het gesprek van B). Voor de DMI is elk stuk van station tot station een eigen rit.
 
-**Andere treinen.** `scripts/verkeer.gd` laat alle HS-treinen van de dienstregeling rijden: `tools/gewest.mjs` haalt ze uit `HS.net.trips` (`data/verkeer-rutledge.json`), met lijn, tijd, spoor en materieel. Ze wachten op elkaar en op jou, en jij soms op hen. Treinen die dezelfde kant op gaan, verdwijnen in de verte. S 47 en S 62 hebben in HS Net geen treinsoort en rijden dus niet mee. De modellen en de seinen komen van de site: `node tools/treinen-export.mjs`.
+**Andere treinen.** `scripts/verkeer.gd` laat alle HS-treinen van de dienstregeling rijden: `tools/gewest.mjs` haalt ze uit `HS.net.trips` (`data/verkeer-rutledge.json`), met lijn, tijd, spoor en materieel. Ze wachten op elkaar en op jou, en jij soms op hen. Treinen die dezelfde kant op gaan, verdwijnen in de verte. S 47 en S 62 hebben in HS Net geen treinsoort en rijden dus niet mee. De modellen en de seinen komen van de site: `node tools/treinen-export.mjs`. Naar een andere lijn rijden ze over hun eigen aftakking, en waar lijnen elkaar kruisen wacht de een op de ander. Is hun perron bezet, dan krijgen ze een spoorwijziging.
 
 **Seinen en borden** zijn die van de site: HTC-lichtseinen met het beeld van het cabinesein, ETCS-borden op de HSL, snelheidsborden (aankondiging, oorsprong, einde), bakens, kilometer- en hectometerpalen. Achter een trein springt het sein op rood.
 
@@ -85,15 +86,16 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 
 **Tijd.** De klok begint om 07:42 en loopt gewoon door; `scripts/dag.gd` zet de zon (eind oktober), lucht, sterren, mist, ramen, koplampen en stationsklokken erop. De vertrekborden zijn plaatjes van 07:42 en lopen niet mee.
 
-**Bochten.** HS Net kent alleen rechte lijnen op de kaart. De bochten zijn verzonnen (vast "toeval", straal 1900 m of meer, HSL 9000 m of meer) en gemeten LANGS het spoor: elk baanvak blijft precies zo lang als in HS Net. Stations liggen recht. Alles in de game rekent in meters langs de route; `scripts/baan.gd` zegt waar dat in de wereld ligt. Elk rijtuig hangt tussen zijn twee draaistellen (`zet()` in `scripts/trein.gd`).
+**Eén kaart (open wereld).** `tools/kaart.py` legt alle stations en baanvakken op één kaart die helemaal sluit: elk baanvak is precies zo lang als in HS Net, en de stations liggen waar HS Net ze heeft (hoogstens een kilometer verschoven, en 4,5% dichter bij elkaar omdat het spoor bochten maakt). De bochten zijn verzonnen: straal 1900 m of meer, HSL 7000 m of meer. `scripts/wereldkaart.gd` verdeelt de kaart in stroken: elk baanvak één. Bij een station gaat één lijn rechtdoor, de andere takken voorbij de wisselstraat af, met echte wissels, portalen en draden. Waar je ook rijdt, elk stuk ligt altijd op dezelfde plek; bij een nieuwe rijweg blijft de wereld staan. Alles rekent langs de rit; `scripts/baan.gd`, `baan_om.gd` (andere kant op) en `baan_rit.gd` (hele rit) zeggen waar dat ligt.
 
-**De wereld bouwt mee.** `scripts/stroom.gd` bouwt stukken van 500 m tot 3,7 km vooruit en ruimt ze achter de trein op, op een andere rekenkern. Het land per stuk staat in `scripts/land_stuk.gd` (ook de taluds en hekken van de HSL), spoor, seinen en borden in `scripts/bouwer.gd`. De oorsprong van de wereld schuift mee, anders rekent Godot na tientallen kilometers te grof.
+**De wereld bouwt mee.** `scripts/stroom.gd` bouwt stukken van 500 m tot 3,7 km vooruit, en alles van de andere lijnen binnen 2,6 km, en ruimt ze achter de trein op, op een andere rekenkern. Het land per stuk staat in `scripts/land_stuk.gd` (ook de taluds en hekken van de HSL), spoor, seinen en borden in `scripts/bouwer.gd`. De oorsprong van de wereld schuift mee, anders rekent Godot na tientallen kilometers te grof.
 
 Is HS Net veranderd, of wil je een ander gewest:
 ```
 node tools/gewest.mjs --gewest Rutledge
+python3 tools/kaart.py                          # altijd erna: de kaart (duurt een minuut of drie; numpy en scipy)
 node tools/borden.mjs --station s39,s548        # borden van nieuwe stations
-godot --headless --path . -s res://tests/gewest_test.gd
+godot --headless --path . -s res://tests/gewest_test.gd      # ook kaart_test en tak_test
 node tools/test/dmi_rit.mjs                     # elk baanvak op de echte DMI
 ```
 

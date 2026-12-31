@@ -29,6 +29,7 @@ const Bovenleiding := preload("res://scripts/bovenleiding.gd")
 const Bouwer := preload("res://scripts/bouwer.gd")
 const Stroom := preload("res://scripts/stroom.gd")
 const Gewest := preload("res://scripts/gewest.gd")
+const Kaart := preload("res://scripts/wereldkaart.gd")
 
 var R: Dictionary = {}
 var stroom: Stroom           # lange rit met bochten : bouwt de wereld onderweg
@@ -53,15 +54,15 @@ func _eerste(id: String) -> String:
 	return b[0]
 
 
-## Een andere rit: de wereld opnieuw opbouwen, met de trein op x.
+## Een andere rit, met de trein op x.
 func nieuwe_rit(rit: Dictionary, x: float) -> void:
-	if stroom:
-		remove_child(stroom)
-		stroom.free()
 	R = rit
-	stroom = Stroom.new()
-	stroom.begin(R, x, drukte)
-	add_child(stroom)
+	if stroom:                    # de wereld staat er al
+		stroom.nieuwe_rit(R, x)
+	else:
+		stroom = Stroom.new()
+		stroom.begin(R, x, drukte, Kaart.new(gewest))
+		add_child(stroom)
 	stroom.meteen(true)
 	wereld = stroom.wereld
 

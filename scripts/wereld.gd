@@ -11,6 +11,7 @@ var dx := 0.0                 # plek van x = 0 langs de route (stukken van een l
 var van := -INF               # van waar tot waar langs de route dit stuk of station geldt
 var tot := INF
 var om := false               # station een halve slag gedraaid (scripts/gewest.gd)
+var via: Array = []           # zie lok()
 var land                      # landschap.gd: hoogte van het terrein
 var poortjes: Array = []      # poortjes.gd, met scan()
 var zitplekken: Array = []    # [Vector2 (x, y), hoogte, draaiing]
@@ -89,4 +90,10 @@ func automaat(p: Vector3) -> bool:
 
 ## Plek langs de route -> eigen maten van dit stuk of station.
 func lok(x: float, y: float) -> Vector2:
+	if via:                       # [baan van jouw rit, begin van dit stuk]: jouw spoor buigt hier af van het rechte stuk
+		var q: PackedFloat64Array = via[0].plek(x, y)
+		var o: PackedFloat64Array = via[1]
+		var a: float = q[0] - o[0]
+		var b: float = q[1] - o[1]
+		return Vector2(a * cos(o[2]) + b * sin(o[2]), b * cos(o[2]) - a * sin(o[2]))
 	return Vector2(dx - 202.0 - x, -4.5 - y) if om else Vector2(x - dx, y)

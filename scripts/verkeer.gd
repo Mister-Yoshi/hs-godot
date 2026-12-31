@@ -3,12 +3,14 @@ extends Node3D
 ## tools/gewest.mjs); de modellen komen van de site (modellen/verkeer/, tools/treinen-export.mjs).
 ##
 ## Je ziet het verkeer langs jouw rit: alle treinen op de stations, en onderweg de tegenliggers. Treinen die dezelfde kant op gaan, rijden
-## bij een station weg en verdwijnen in de verte (UIT): zo rijd je nooit in op een trein voor je. Naar een zijtak idem: die ligt er niet.
+## bij een station weg en verdwijnen in de verte (UIT): zo rijd je nooit in op een trein voor je. Naar een andere lijn rijden ze over hun eigen
+## aftakking (TAK_UIT). Waar twee lijnen elkaar kruisen, wacht de een op de ander.
 ## Een trein volgt de dienstregeling, maar wacht als zijn weg niet vrij is (jij, of een andere trein). Dan heeft hij vertraging.
 
 const Gewest := preload("res://scripts/gewest.gd")
 const Bouwer := preload("res://scripts/bouwer.gd")
 const UIT := 1700.0            # zover van een station rijden treinen nog die jouw baanvak niet delen
+const TAK_UIT := 3400.0        # en zover op een andere lijn
 const ZICHT := 4300.0
 const OPTREK := 0.55           # m/s²
 const HALF := 101.0            # het midden van een trein staat 101 m achter de stopplaats (midden van het perron)
@@ -27,7 +29,9 @@ var _beeld := 0
 static var _glas: StandardMaterial3D
 
 
-func begin(r, rit: Dictionary, verkeer: Dictionary, tijd: float) -> void:
+var _laat := {}                # vertragingen van voor deze rit: treinnummer in het bestand -> seconden
+func begin(r, rit: Dictionary, verkeer: Dictionary, tijd: float, laat := {}) -> void:
+	_laat = laat
 	rijden = r
 	route = r.trein.route
 	stroom = route.stroom
@@ -46,7 +50,9 @@ func _plan(V: Dictionary) -> void:
 	var plek := {}             # stationnummer in het bestand -> halte langs jouw pad
 	for i in R["stations"].size():
 		plek[V["stations"].find(R["stations"][i]["id"])] = i
+	var vi := -1
 	for t in V["treinen"]:
+		vi += 1
 		if not _maten.has(t["mt"]):
 			continue
 		var K: Array = t["k"]
@@ -63,7 +69,7 @@ func _plan(V: Dictionary) -> void:
 		while n > 1 and l * n > 420.0:      # past niet aan het perron
 			n -= 1
 		stukken.sort_custom(func(a, b): return a["t0"] < b["t0"])
-		plan.append({"mt": t["mt"], "n": n, "l": t["l"], "id": plan.size(), "lang": l * n, "stukken": stukken, "van": stukken[0]["t0"], "tot": stukken[-1]["t1"]})
+		plan.append({"vi": vi, "mt": t["mt"], "n": n, "l": t["l"], "id": plan.size(), "lang": l * n, "stukken": stukken, "van": stukken[0]["t0"], "tot": stukken[-1]["t1"]})
 	plan.sort_custom(func(a, b): return a["van"] < b["van"])
 
 
@@ -102,9 +108,9 @@ func _stukken(K: Array, plek: Dictionary, V: Dictionary) -> Array:
 		var heel_uit: bool = b == -1 and volg != null and plek.get(int(volg[0]), -9) == i - 1
 		if stopt:
 			if a != 0 and not heel_in:
-				uit.append(_rit(ta, X, y, i, a, true))
+				uit.append(_rit(ta, X, y, i, a, true, _naar(i, a, V, vorig)))
 			if b != 0 and not heel_uit:
-				uit.append(_rit(tv, X, y, i, b, false))
+				uit.append(_rit(tv, X, y, i, b, false, _naar(i, b, V, volg)))
 			if tv > ta:
 				uit.append({"soort": "staat", "t0": ta, "t1": tv, "x": X, "y": y, "i": i, "sp": _spoor(s, int(k[3])), "kant": b, "lijn": j})
 		if heel_uit and volg != null:
@@ -115,8 +121,45 @@ func _stukken(K: Array, plek: Dictionary, V: Dictionary) -> Array:
 		if not stopt and not (heel_in or heel_uit):                          # rijdt hier door
 			var d := -a if a != 0 else b
 			var v := 38.0
-			uit.append({"soort": "door", "d": d, "i": i, "t0": ta - UIT / v, "t1": ta + UIT / v, "x0": X - d * UIT, "x1": X + d * UIT, "y0": _door(s, d), "y1": _door(s, d)})
+			var ba := _naar(i, -d, V, vorig)
+			var bb := _naar(i, d, V, volg)
+			var ua: float = TAK_UIT if ba[0] else UIT
+			var ub: float = TAK_UIT if bb[0] else UIT
+			uit.append({"soort": "door", "d": d, "i": i, "t0": ta - ua / v, "t1": ta + ub / v, "x0": X - d * ua, "x1": X + d * ub, "y0": _door(s, d), "y1": _door(s, d), "baan": {-d: ba, d: bb}})
 	return uit
+
+
+## Waar gaat een trein heen aan kant k van station i? [baan van die lijn (null = dezelfde als jij), aftakking]
+func _naar(i: int, k: int, V: Dictionary, buur) -> Array:
+	var g = route.gewest
+	var id: String = R["stations"][i]["id"]
+	var kant: int = k * (-1 if R["stations"][i]["om"] else 1)
+	var naar: String = V["stations"][int(buur[0])] if buur != null else g.rechtdoor(id, kant)
+	var j := i + k
+	if naar == "" or not naar in g.buren(id) or g.kant(id, naar) != kant or j >= 0 and j < R["stations"].size() and R["stations"][j]["id"] == naar:
+		return [null, _tak_jij(i, k)]
+	return [stroom.kaart.baan(id, naar), g.tak(id, naar)]
+
+
+## Met welke aftakking gaat jouw rit van station i af, aan kant k?
+func _tak_jij(i: int, k: int) -> int:
+	var j := i + k
+	return route.gewest.tak(R["stations"][i]["id"], R["stations"][j]["id"]) if j >= 0 and j < R["stations"].size() else 0
+
+
+## Plek in de wereld van een trein op x langs jouw rit; op een andere lijn volgt hij die.
+func _punt(s: Dictionary, x: float, z: float) -> Transform3D:
+	var y := _y(s, x)
+	if s.has("baan"):
+		var rx: float = x - R["stations"][s["i"]]["x"]
+		var k := 1 if rx > -HALF else -1
+		var b = s["baan"].get(k, [null])[0]
+		if b:
+			if k > 0:
+				return b.transform(rx, y, z, stroom.O)
+			var q: Transform3D = b.transform(-202.0 - rx, -4.5 - y, z, stroom.O)
+			return Transform3D(q.basis * Basis(Vector3.UP, PI), q.origin)
+	return stroom.punt(x, y, z)
 
 
 ## Is dat jouw spoor, dan krijgt hij een spoorwijziging: het andere spoor van hetzelfde perron.
@@ -138,10 +181,11 @@ static func _door(s: Dictionary, d: int) -> float:
 
 
 ## Aankomst uit de verte (naar = true) of vertrek de verte in, aan kant k van station i.
-func _rit(t: float, X: float, y: float, i: int, k: int, naar: bool) -> Dictionary:
+func _rit(t: float, X: float, y: float, i: int, k: int, naar: bool, baan: Array) -> Dictionary:
+	var ver: float = TAK_UIT if baan[0] else UIT
 	var v := 36.0
-	var duur := UIT / v + v / (2.0 * OPTREK)
-	return {"soort": "aan" if naar else "weg", "d": -k if naar else k, "i": i, "kant": k, "t0": t - duur if naar else t, "t1": t if naar else t + duur, "x0": X + k * UIT if naar else X, "x1": X if naar else X + k * UIT, "y0": y, "y1": y, "v": v}
+	var duur := ver / v + v / (2.0 * OPTREK)
+	return {"soort": "aan" if naar else "weg", "d": -k if naar else k, "i": i, "kant": k, "t0": t - duur if naar else t, "t1": t if naar else t + duur, "x0": X + k * ver if naar else X, "x1": X if naar else X + k * ver, "y0": y, "y1": y, "v": v, "baan": {k: baan}}
 
 
 # ---------- waar is een trein op tijd t? ----------
@@ -209,7 +253,10 @@ func _y(s: Dictionary, x: float) -> float:
 func _kies(begin_ := false) -> void:
 	var px: float = rijden.pos
 	for p in plan:
+		var klok: float = klok - (_laat.get(p["vi"], 0.0) if begin_ else 0.0)      # had hij al vertraging, dan houdt hij die
 		if p["van"] > klok:
+			if begin_:
+				continue
 			break
 		if p["tot"] < klok or p.get("weg", false) or p.has("trein"):
 			continue
@@ -230,12 +277,18 @@ func _kies(begin_ := false) -> void:
 			continue                  # hij zou vlak voor je op jouw spoor komen
 		if s["soort"] == "staat" and _op_spoor(s["i"], s["y"], null):
 			continue                  # daar staat al iets
-		_maak(p, s["soort"] in ["aan", "door"] and klok - s["t0"] < 3.0)
+		_maak(p, s["soort"] in ["aan", "door"] and klok - s["t0"] < 3.0, _laat.get(p["vi"], 0.0) if begin_ else 0.0)
 	if begin_:                        # wat al in een wisselstraat rijdt, heeft die al
 		for t in treinen:
+			if t["s"]["soort"] == "weg" and _zones(t["s"]).any(func(z): return _slot.any(func(q): return q[0] == z[0] and q[1] == z[1] and _kruist(z[2], z[3], q[2], q[3], z[1]))):
+				t["uitstel"] = klok - t["s"]["t0"] + 1.0      # twee tegelijk weg: deze staat nog even
+				t["s"] = _stuk(t["rit"], klok - t["uitstel"])
+				if t["s"].is_empty():
+					t["s"] = t["rit"]["stukken"][0]
+				t["x"] = _waar(t["s"], klok - t["uitstel"]).x
 			for z in _zones(t["s"]):
-				if _in_straat(z[0], z[1], t["x"] - t["rit"]["lang"] * 0.5, t["x"] + t["rit"]["lang"] * 0.5):
-					_slot.append([z[0], z[1], z[2], z[3], t, true])
+				if t["s"]["soort"] == "weg" and absf(t["x"] - t["s"]["x0"]) < 700.0 or _in_straat(z[0], z[1], t["x"] - t["rit"]["lang"] * 0.5, t["x"] + t["rit"]["lang"] * 0.5):
+					_slot.append([z[0], z[1], z[2], z[3], t, _in_straat(z[0], z[1], t["x"] - t["rit"]["lang"] * 0.5, t["x"] + t["rit"]["lang"] * 0.5)])
 
 
 func _stuk(p: Dictionary, t: float) -> Dictionary:
@@ -249,14 +302,14 @@ func _speler_rijdt() -> bool:
 	return rijden.v > 1.0 or rijden.fase in [rijden.Fase.RIJDEN, rijden.Fase.DEUREN]
 
 
-func _maak(p: Dictionary, nieuw: bool) -> void:
+func _maak(p: Dictionary, nieuw: bool, laat := 0.0) -> void:
 	var mt: String = p["mt"]
 	var m: Dictionary = _maten[mt]
 	if not _scene.has(mt):
 		_scene[mt] = load("res://modellen/verkeer/%s.glb" % m.get("bestand", mt))
-	var t := {"rit": p, "uitstel": 0.0, "tempo": 1.0, "bak": [], "x": 0.0, "v": 0.0, "stil": INF, "kop": 1, "wacht": nieuw}
-	t["s"] = _stuk(p, klok)
-	t["x"] = _waar(t["s"], klok).x
+	var t := {"rit": p, "uitstel": laat, "tempo": 1.0, "bak": [], "x": 0.0, "v": 0.0, "stil": INF, "kop": 1, "wacht": nieuw}
+	t["s"] = _stuk(p, klok - laat)
+	t["x"] = _waar(t["s"], klok - laat).x
 	var h := Node3D.new()
 	h.name = "%s %s" % [_lijn(p, t["s"]), mt]
 	h.visible = not nieuw
@@ -353,7 +406,7 @@ func _koplamp(t: Dictionary, neus: float, kop: int) -> void:
 	var l: SpotLight3D = t["lamp"]
 	l.visible = aan
 	if aan:
-		var q: Transform3D = stroom.punt(neus + kop * 0.5, _y(t["s"], neus), 1.3)
+		var q: Transform3D = _punt(t["s"], neus + kop * 0.5, 1.3)
 		l.transform = Transform3D(q.basis * Basis(Vector3.UP, -PI / 2 * kop), q.origin)
 		l.light_energy = 6.0 * _donker
 
@@ -428,8 +481,26 @@ func stap(dt: float) -> void:
 	_seinen()
 
 
-## De wisselstraten die bij een stuk horen: [halte, kant, y doorgaand, y spoor].
+## De aftakking buiten de wisselstraat van station i aan kant k, waar de lijnen elkaar kruisen: [halte, 2 × kant, de stad uit?, aftakking].
+func _kruising(s: Dictionary, i: int, k: int) -> Array:
+	var id: String = R["stations"][i]["id"]
+	var recht: String = route.gewest.rechtdoor(id, k * (-1 if R["stations"][i]["om"] else 1))
+	if recht == "" or stroom.kaart.takken(id, recht).is_empty():
+		return []
+	return [[i, 2 * k, 1.0 if s["d"] == k else 0.0, float(s["baan"][k][1] if s.has("baan") and s["baan"].has(k) else _tak_jij(i, k))]]
+
+
 func _zones(s: Dictionary) -> Array:
+	if s["soort"] == "staat":
+		return []
+	var uit := _straten(s)
+	for z in uit.duplicate():
+		uit.append_array(_kruising(s, z[0], z[1]))
+	return uit
+
+
+## De wisselstraten die bij een stuk horen: [halte, kant, y doorgaand, y spoor].
+func _straten(s: Dictionary) -> Array:
 	if s["soort"] == "staat":
 		return []
 	var m: float = Gewest.MAIN[0 if s["d"] > 0 else 1]
@@ -460,10 +531,10 @@ func _neem(t: Dictionary, zones: Array) -> bool:
 		if _slot.any(func(q): return is_same(q[4], t) and q[0] == z[0] and q[1] == z[1]):
 			continue
 		for q in _slot:
-			if q[0] == z[0] and q[1] == z[1] and _kruist(z[2], z[3], q[2], q[3]):
+			if q[0] == z[0] and q[1] == z[1] and _kruist(z[2], z[3], q[2], q[3], z[1]):
 				return false
 		for q in _jij():
-			if q[0] == z[0] and q[1] == z[1] and _kruist(z[2], z[3], q[2], q[3]):
+			if q[0] == z[0] and q[1] == z[1] and _kruist(z[2], z[3], q[2], q[3], z[1]):
 				return false
 		nieuw.append([z[0], z[1], z[2], z[3], t, false])
 	_slot.append_array(nieuw)
@@ -485,6 +556,8 @@ func _jij() -> Array:
 		for k in [-1, 1]:
 			if _in_straat(i, k, rijden.pos - rijden.lang(), rijden.pos + ruim):
 				uit.append([i, k, Gewest.MAIN[0], R["stations"][i]["y"]])
+			if _in_straat(i, 2 * k, rijden.pos - rijden.lang(), rijden.pos + ruim):
+				uit.append([i, 2 * k, 1.0 if k > 0 else 0.0, float(_tak_jij(i, k))])
 	return uit
 
 
@@ -500,18 +573,27 @@ func blokkeert(i: int) -> String:
 	for q in _slot:
 		if q[0] == i and q[1] == kant and _kruist(m, y, q[2], q[3]):
 			return _lijn(q[4]["rit"], q[4]["s"])
+		if q[0] == i and q[1] == 2 * kant and not R.has("rang") and _kruist(1.0, float(_tak_jij(i, 1)), q[2], q[3], 2):
+			return _lijn(q[4]["rit"], q[4]["s"])
 	return ""
 
 
 func _in_straat(i: int, k: int, a: float, b: float) -> bool:
 	var h: Dictionary = R["stations"][i]
+	if absi(k) == 2:
+		var ver: float = 2250.0 if h["id"] == route.gewest.tc_station() else 1400.0
+		return b > h["x"] + 1010.0 and a < h["x"] + ver if k > 0 else a < h["x"] - 1212.0 and b > h["x"] - 202.0 - ver
 	var x0: float = h["x"] + (h["na"] - 10.0 if k > 0 else h["voor"] - h["langst"] - 30.0)
 	var x1: float = h["x"] + (h["na"] + h["langst"] + 30.0 if k > 0 else h["voor"] + 10.0)
 	return b > x0 and a < x1
 
 
 ## Twee treinen tegelijk in een wisselstraat kan alleen als ze elk aan hun eigen kant blijven (zie gewest.gd, maat()).
-static func _kruist(m1: float, y1: float, m2: float, y2: float) -> bool:
+static func _kruist(m1: float, y1: float, m2: float, y2: float, kant := 1) -> bool:
+	if absi(kant) == 2:           # bij een aftakking: m = de stad uit?, y = links (1), rechtdoor (0) of rechts (−1)
+		if m1 == m2:
+			return m1 == 0.0 and y1 != y2
+		return y1 < y2 if m1 > m2 else y2 < y1
 	if m1 == m2:
 		return true
 	var mid := (Gewest.MAIN[0] + Gewest.MAIN[1]) * 0.5
@@ -548,7 +630,8 @@ func _vrij(t: Dictionary, s: Dictionary, tt: float) -> bool:
 				var g: float = (q["x"] - t["x"]) * s["kant"] - (q["rit"]["lang"] + lang) * 0.5
 				if g > 0.0 and g < 450.0 and q["s"]["i"] == s["i"]:
 					return false
-		return _neem(t, [[s["i"], s["kant"], m, s["y"]]])
+		var weg: Array = t["rit"]["stukken"].filter(func(q): return q["t0"] >= s["t1"] - 0.01 and q["soort"] in ["weg", "vak"]).slice(0, 1)
+		return _neem(t, _zones(weg[0]).filter(func(z): return z[0] == s["i"]) if weg else [[s["i"], s["kant"], m, s["y"]]])
 	if t["wacht"]:                               # pas in beeld komen als de lijn daar leeg is
 		for q in treinen:
 			if not is_same(q, t) and not q["wacht"] and q["s"]["soort"] != "staat" and q["s"]["d"] == s["d"] and absf(q["x"] - s["x0"]) < 500.0 + (q["rit"]["lang"] + lang) * 0.5:
@@ -558,7 +641,7 @@ func _vrij(t: Dictionary, s: Dictionary, tt: float) -> bool:
 	if not _afstand(t, s):
 		return false
 	# de eerstvolgende wisselstraat vragen, op tijd om nog te kunnen stoppen
-	for z in _zones(s):
+	for z in _straten(s):
 		var h: Dictionary = R["stations"][z[0]]
 		if s["soort"] == "weg" or s["soort"] == "vak" and z[0] == s["i"]:
 			if s["soort"] == "vak" and not s["stop0"]:
@@ -568,19 +651,47 @@ func _vrij(t: Dictionary, s: Dictionary, tt: float) -> bool:
 		if z[1] != komt:
 			continue
 		var rand: float = h["x"] + (h["na"] + h["langst"] + 30.0 if komt > 0 else h["voor"] - h["langst"] - 30.0)
+		var kruis := _kruising(s, z[0], komt)
+		if kruis:                                # de aftakking en de wisselstraat in één keer: anders staan twee treinen op elkaar te wachten
+			var ver: float = 2250.0 if h["id"] == route.gewest.tc_station() else 1400.0
+			rand = h["x"] + (ver if komt > 0 else -202.0 - ver)
 		var tot: float = (rand - (t["x"] + s["d"] * lang * 0.5)) * s["d"]          # meters tot de wisselstraat
 		if tot < 80.0 + absf(_waar(s, tt).y) * 6.0:
-			var alle := [z]
+			var alle := [z] + kruis
 			if not (s["soort"] == "aan" or s["soort"] == "vak" and s["stop1"]):   # rijdt door: ook de uitgang
 				alle.append([z[0], -komt, z[2], z[3]])
+				alle.append_array(_kruising(s, z[0], -komt))
 			if _slot.any(func(q): return is_same(q[4], t) and q[0] == z[0] and q[1] == z[1]):
 				return true
 			if tot < -60.0:                       # hij is er al in
 				return true
 			if _op_spoor(z[0], z[3], t):
-				return false
+				return s["soort"] != "door" and _spoorwijziging(t, s, z, kruis)
 			return _neem(t, alle)
 	return true
+
+
+## Zijn perron is bezet: dan wijst de verkeersleiding een ander, vrij spoor aan. Lukt dat niet, dan wacht hij.
+func _spoorwijziging(t: Dictionary, s: Dictionary, z: Array, kruis: Array) -> bool:
+	var ys: Array = R["stations"][z[0]]["ys"]
+	var keus := range(ys.size()).filter(func(k): return k + 1 != int(R["stations"][z[0]]["sp"]) and not _op_spoor(z[0], ys[k], t))
+	keus.sort_custom(func(a, b): return absf(ys[a] - z[3]) < absf(ys[b] - z[3]))
+	for k in keus:
+		if not _neem(t, [[z[0], z[1], z[2], ys[k]]] + kruis):
+			continue
+		s["y1" if s["soort"] == "vak" else "y0"] = ys[k]
+		var tot: float = s["t1"]
+		for q in t["rit"]["stukken"]:      # hier staan, en hier weer weg
+			if q["i"] != z[0] or absf(q["t0"] - tot) > 0.02:
+				continue
+			if q["soort"] == "staat":
+				q["y"] = ys[k]
+				q["sp"] = k + 1
+				tot = q["t1"]
+			elif q["soort"] in ["weg", "vak"]:
+				q["y0"] = ys[k]
+		return true
+	return false
 
 
 ## Genoeg afstand tot de trein ervoor op dezelfde lijn?
@@ -604,8 +715,8 @@ func _zet(t: Dictionary) -> void:
 	for b in t["bak"]:
 		var xa: float = neus - kop * b[1]
 		var xb: float = neus - kop * (b[1] + b[2])
-		var a: Vector3 = stroom.punt(xa, _y(s, xa), 0.16).origin
-		var c: Vector3 = stroom.punt(xb, _y(s, xb), 0.16).origin
+		var a: Vector3 = _punt(s, xa, 0.16).origin
+		var c: Vector3 = _punt(s, xb, 0.16).origin
 		var r := (c - a).normalized()             # de bak loopt van zijn voorkant (0) naar +x achteruit
 		b[0].transform = Transform3D(Basis(r, Vector3.UP, r.cross(Vector3.UP).normalized()), a)
 	t["n"].position = Vector3.ZERO
@@ -664,6 +775,14 @@ func raak(x: float, y: float, z: float) -> bool:
 	if z > 3.6:
 		return false
 	for t in treinen:
-		if absf(x - t["x"]) < t["rit"]["lang"] * 0.5 + 0.3 and not t["wacht"] and absf(y - _y(t["s"], x)) < 1.8:
+		if absf(x - t["x"]) < t["rit"]["lang"] * 0.5 + 0.3 and not t["wacht"] and absf(y - _y(t["s"], x)) < 1.8 and not _elders(t["s"], x):
 			return true
 	return false
+
+
+## Rijdt hij hier op een andere lijn dan jij?
+func _elders(s: Dictionary, x: float) -> bool:
+	if not s.has("baan"):
+		return false
+	var rx: float = x - R["stations"][s["i"]]["x"]
+	return s["baan"].get(1 if rx > -HALF else -1, [null])[0] != null and absf(rx + HALF) > 1250.0
