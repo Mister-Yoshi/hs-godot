@@ -85,3 +85,7 @@ for v in range(16):
 na = np.zeros(N); L_ = int(2.4 * SR); na[:L_] = r.standard_normal(L_) * np.exp(-np.arange(L_) / SR * 2.6); na[0] += 14       # galm, rond de lus heen
 hal = np.fft.irfft(np.fft.rfft(hal) * np.fft.rfft(na) * (1 / (1 + (f_ / 2300) ** 2)), N)
 bewaar("geroezemoes", norm(hal) + .25 * ruis(S3, lambda f: band(f, 260, .9)), .55)
+# deuren van de trein: sluitsignaal (piepjes) en de knop; koppeling: lucht en een stevige klik aan het eind
+bewaar("deur_piep", np.concatenate([np.concatenate([toon(1480, .11), np.zeros(int(.13 * SR))]) for _ in range(6)]), .4)
+bewaar("deur_knop", toon(990, .09), .35)
+q = t(4.0); bewaar("koppeling", ruis(4.0, lambda f: band(f, 1900, .9)) * (np.exp(-((q - .35) / .3) ** 2) + .55 * np.exp(-((q - 3.1) / .45) ** 2)) * .6 + np.sin(2 * np.pi * (70 + 14 * q) * q) * .22 * np.minimum(np.minimum(q / .3, 1), np.maximum(0, 3.6 - q)) * (q < 3.6) + (np.sin(2 * np.pi * 62 * q) + .5 * ruis(4.0, lambda f: band(f, 700, .8))) * np.exp(-np.maximum(0, q - 3.62) * 16) * (q > 3.62), .6)

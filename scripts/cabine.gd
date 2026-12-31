@@ -87,6 +87,7 @@ func _process(dt: float) -> void:
 		_dmi.material_override = _zwart      # de echte DMI ligt eroverheen, het plaatje mag weg
 	var aan: bool = rijden.ack and fmod(Time.get_ticks_msec() / 500.0, 2.0) < 1.0
 	_lamp.emission_enabled = aan
+	var trein := get_parent()
 	var kracht := "nul"
 	if rijden.hendel > 0:
 		kracht = "tractie %d%%" % rijden.hendel
@@ -94,10 +95,10 @@ func _process(dt: float) -> void:
 		kracht = "rem %d%%" % -rijden.hendel
 	var F = rijden.Fase
 	_tekst.text = "%s\n%s – %s\n\nDeuren  %s\nStroomafnemer  %s\nSpanning  %s\nHendel  %s\n\nNog %s km%s" % [rijden.lijn, rijden.van, rijden.naar,
-		"sluiten" if rijden.fase == F.DEUREN else ("dicht" if rijden.fase in [F.RIJDEN, F.VOORBIJ] else "open"),
+		"sluiten" if rijden.fase == F.DEUREN else ("%d open" % trein.deuren_open() if trein.deuren_open() else ("vrijgegeven" if trein.deuren.any(func(d): return d["vrij"]) else "dicht")),
 		"op" if rijden.pp > 0.95 else ("neer" if rijden.pp < 0.05 else "beweegt"),
 		("%d kV" % rijden.kv) if not (rijden.wissel_kv and int(rijden.wissel_kv["ph"]) == 1) else "0 kV", kracht,
-		_km(maxf(0.0, rijden.stopbord - rijden.pos)), "\nNOODREM" if rijden.noodrem else ""]
+		_km(maxf(0.0, rijden.stopbord - rijden.pos)), "\nNOODREM" if rijden.noodrem else ("\nKOPPELING UIT" if trein.koppeling_uit() else "")]
 
 
 static func _km(m: float) -> String:

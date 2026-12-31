@@ -136,10 +136,22 @@ func _initialize():
 	ok(tn.tussen.filter(func(d): return d["draait"]).size() == 2 and tn.tussen.size() > 28, "%d tussendeuren losgemaakt, 2 cabinedeuren" % (tn.tussen.size() - 2))
 	ok(tn.tussen.all(func(d): return d["n"].get_child_count() == (3 if d["draait"] else 2)), "elke tussendeur heeft glas en greep")
 	trs.call(4.0)
+	ok(tn.deuren_open() == 0 and tn.deuren.filter(func(d): return d["vrij"]).size() == 14, "aan het perron: 14 deuren vrijgegeven, nog dicht")
+	var dA = tn.deuren.filter(func(d): return d["vrij"])[3]; var dB = tn.deuren.filter(func(d): return not d["vrij"])[3]
+	ok(tn.druk(dA) == "open" and tn.druk(dB) == "nee", "knop: deur gaat open, aan de spoorkant niet"); trs.call(3.0)
+	ok(tn.deuren_open() == 1 and dA["open"] == 1.0, "alleen die ene deur is open")
+	ok(tn.druk(dA) == "dicht", "nog eens drukken: dicht"); trs.call(2.4); ok(tn.deuren_open() == 0, "deur is dicht")
+	tn.druk(dA); trs.call(tn.OPEN_SEC + 6.0); ok(tn.deuren_open() == 0, "na een tijd gaat hij vanzelf dicht")
+	ok(tn.koppel(1) == "open", "koppeling voor uit"); trs.call(4.2)
+	var kp = tn.find_child("Rijtuig_1_Koppeling", true, false)
+	ok(kp.position.x < -0.4 and tn.find_child("Rijtuig_8_Koppeling", true, false).position.x > 0.3, "alleen de voorste koppeling is uit (%.2f)" % kp.position.x)
+	toets(r, KEY_ENTER); ok(r.fase == r.Fase.INSTAPPEN, "met de koppeling uit kun je niet vertrekken")
+	tn.koppel(1); trs.call(4.2); ok(not tn.koppeling_uit() and kp.position.x > 0.3, "koppeling weer in")
+	ok(tn.alle_deuren() == "open", "alle deuren in één keer"); trs.call(3.0)
 	var op_ = tn.deuren.filter(func(d): return d["open"] == 1.0)
 	ok(op_.size() == 14 and op_.all(func(d): return tn.trein_maat(d["r"], d["c"], d["e"]).y < 0.0 and d["trede"].visible), "deuren open aan de perronkant, met treden (%d)" % op_.size())
 	r.fase = r.Fase.DEUREN; trs.call(2.4); ok(tn.deuren.all(func(d): return d["open"] == 0.0 and not d["trede"].visible), "en binnen 2,5 s weer dicht")
-	r.fase = r.Fase.INSTAPPEN; trs.call(4.0)
+	r.fase = r.Fase.INSTAPPEN; trs.call(1.0)
 	ok(l.uitstappen() and l.te_voet and absf(l.plek.z - 1.51) < 0.02 and tn.cabine(l.in_trein()), "opstaan: je staat in de cabine")
 	var stuurde: int = r.verstuurd.size(); toets(r, KEY_W); ok(r.verstuurd.size() == stuurde, "te voet bedien je de hendel niet")
 	ok(gt.call(7.6, -0.6, 4.0) and gt.call(9.3, -0.6, 6.0), "door de cabinedeur naar de dienstruimte (%s)" % l.in_trein())
@@ -149,6 +161,8 @@ func _initialize():
 	ok(l.gebruik() == "personeelsdeur", "met HS-Kaart gaat hij open"); trs.call(1.3)
 	ok(gt.call(9.35, -2.5, 6.0) and absf(l.plek.z - 0.65) < 0.03, "over de treden het perron op (z %.2f)" % l.plek.z)
 	# als reiziger: door deur 2 van rijtuig 1, de hele trein door
+	gt.call(24.95, -2.6, 20.0); gt.call(24.95, -0.3, 2.0); ok(l.in_trein().y < -1.4, "deur dicht: je komt er niet in")
+	gt.call(24.95, -2.6, 3.0); ok(l.gebruik() == "deur open", "op de knop naast de deur drukken"); trs.call(2.7)
 	ok(gt.call(24.95, -2.6, 20.0) and gt.call(24.95, -0.3, 6.0) and absf(l.plek.z - 1.41) < 0.03, "instappen door een reizigersdeur (z %.2f)" % l.plek.z)
 	ok(tn.plaatsnaam(l.in_trein()) == "Rijtuig 1 · 1e klas", "bordje: %s" % tn.plaatsnaam(l.in_trein()))
 	gt.call(24.95, -0.0, 3.0)
@@ -162,6 +176,8 @@ func _initialize():
 			if goed_ and not gt.call(q_[0], q_[1], 14.0): goed_ = false; waar_ = "%s naar %s" % [l.in_trein(), q_]
 	ok(goed_ and l.in_trein().x > 174.0, "door de hele trein gelopen, langs alle tussendeuren %s" % waar_)
 	gt.call(160.0, 0.0, 14.0); ok(l.gebruik() == "zitten" and l.gebruik() == "opstaan" and not tn.vast(l.in_trein()), "gaan zitten en weer opstaan (%s)" % l.in_trein())
+	l.plek = tn.wereldplek(-1.5, -2.6, 0.0); l.plek.z = 0.65; ok(l.gebruik() == "koppeling open", "bij de neus op het perron: koppeling met je HS-Kaart"); l.gebruik(); trs.call(4.2)
+	l.plek = tn.wereldplek(tn.maten["lengte"] - 7.0, 0.0, 0.0); l.plek.z = 1.51; ok(l.gebruik() == "koppeling open", "in de achterste cabine: koppeling achter"); l.gebruik(); trs.call(4.2)
 	# in het veld: naast het spoor en weer naar binnen klimmen
 	l.plek = tn.wereldplek(9.35, 2.3, 0.0); l.plek.z = -0.16
 	ok(l.gebruik() == "klimmen" and absf(l.plek.z - 1.41) < 0.02, "vanaf de grond met de HS-Kaart naar binnen klimmen")

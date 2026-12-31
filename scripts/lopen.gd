@@ -235,6 +235,20 @@ func gebruik() -> String:
 			plek.z = t.RAIL + t.VLOER
 			return "klimmen"
 		return "personeelsdeur"
+	var rd = t.reizigersdeur(lok)
+	if rd != null:
+		var uit: String = t.druk(rd)
+		if uit == "nee":
+			zeg("Deur niet vrijgegeven")
+		return "deur " + uit
+	var nr: int = t.bij_neus(lok)
+	if nr:
+		if not hs_kaart:
+			zeg("Alleen voor personeel. Pak je HS-Kaart (K)")
+			return "kaart"
+		var uit: String = t.koppel(nr)
+		zeg({"open": "Boegdeuren open, koppeling gaat uit", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Kan alleen bij stilstand"}[uit])
+		return "koppeling " + uit
 	if t.binnen(lok):
 		var s: Array = t.stoel(lok)
 		if not s.is_empty():
@@ -349,6 +363,11 @@ func _process(dt: float) -> void:
 		_tip.text = "E = plaatsnemen op de bok"
 	elif rijden.trein.personeelsdeur(in_trein()) != null:
 		_tip.text = "E = personeelsdeur (HS-Kaart)" if hs_kaart else "Personeelsdeur · K = HS-Kaart pakken"
+	elif rijden.trein.reizigersdeur(in_trein()) != null:
+		var rd = rijden.trein.reizigersdeur(in_trein())
+		_tip.text = ("E = deur %s" % ("sluiten" if rd["vraag"] > 0.0 else "openen") + (" · F = alle deuren" if hs_kaart else "")) if rd["vrij"] else "Deur niet vrijgegeven"
+	elif rijden.trein.bij_neus(in_trein()) and hs_kaart:
+		_tip.text = "E = koppeling %s" % ("in en boegdeuren dicht" if rijden.trein.kop[rijden.trein.bij_neus(in_trein())]["wil"] else "uit")
 	elif rijden.trein.binnen(in_trein()) and not rijden.trein.stoel(in_trein()).is_empty():
 		_tip.text = "E = gaan zitten"
 	elif poortje() != null:
@@ -368,6 +387,10 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not te_voet:
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F and hs_kaart and rijden.trein.reizigersdeur(in_trein()) != null:
+		zeg({"open": "Alle deuren open", "dicht": "Alle deuren dicht", "nee": "Deuren niet vrijgegeven"}[rijden.trein.alle_deuren()])
+		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_K:
 		wissel_kaart()

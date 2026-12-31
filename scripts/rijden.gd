@@ -308,7 +308,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		KEY_SPACE:
 			stuur({"hs3d": "ack"})
 		KEY_ENTER, KEY_KP_ENTER:
-			if fase == Fase.INSTAPPEN:
+			if fase == Fase.INSTAPPEN and trein.koppeling_uit():
+				zeg("De koppeling is nog uit. K = koppeling in en boegdeuren dicht, daarna Enter")
+			elif fase == Fase.INSTAPPEN:
 				# eerst de deuren dicht, zoals op de site: na 2,5 s laat de DMI de trein los
 				stuur({"hs3d": "snd"})
 				fase = Fase.DEUREN
@@ -316,6 +318,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				zeg("Deuren sluiten…")
 		KEY_P:
 			stuur({"hs3d": "pan", "on": 0 if pp > 0.5 else 1})
+		KEY_O:
+			var uit: String = trein.alle_deuren()
+			zeg({"open": "Alle deuren aan het perron open. O = sluiten, Enter = vertrek", "dicht": "Deuren sluiten", "nee": "Deuren niet vrijgegeven: alleen bij stilstand aan een perron"}[uit])
+		KEY_K:
+			var uit: String = trein.koppel(1)
+			zeg({"open": "Boegdeuren open, koppeling gaat uit. C = van buiten kijken, K = weer in", "dicht": "Koppeling gaat in, boegdeuren dicht", "nee": "Koppelen kan alleen bij stilstand"}[uit])
 		KEY_V:
 			in_dashboard = not in_dashboard
 			_plaats()

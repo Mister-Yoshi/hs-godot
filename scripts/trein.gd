@@ -6,7 +6,9 @@ extends Node3D
 const VLOER := 1.25
 const RAIL := 0.16               # hoogte van de spoorstaaf in de wereld
 const TREDEN := [[1.665, 1.0], [1.87, 0.745]]      # tot deze afstand uit het midden, hoogte
+const WAND := 1.371              # binnenwand op knophoogte
 const R := 0.2                   # ruimte om je heen, binnen
+const OPEN_SEC := 15.0           # na zoveel seconden gaat een deur vanzelf dicht
 const DICHT_SEC := 2.2           # de DMI wacht 2,5 s op de deuren
 
 @export var rijden: Node
@@ -14,6 +16,9 @@ const DICHT_SEC := 2.2           # de DMI wacht 2,5 s op de deuren
 
 var maten := {}
 var deuren: Array = []           # reizigersdeuren
+var kop := {}                    # koppeling per kopwagen (1 en 8): {open, wil, sporen}
+var _aan: StandardMaterial3D     # ring van een deurknop: vrijgegeven of niet
+var _uit: StandardMaterial3D
 var pers: Array = []             # personeelsdeuren
 var tussen: Array = []           # glazen tussendeuren en cabinedeuren
 var zitplekken: Array = []       # [m, d, richting (+1 = naar de neus)]
@@ -38,12 +43,13 @@ func _ready() -> void:
 		for q in ([[L - 1.55, 2]] if kop else [[1.55, 1], [L - 1.55, 2]]):
 			for k in ["L", "R"]:
 				var n := "Rijtuig_%d_Deur_%d%s" % [r["nr"], q[1], k]
-				var d := {"r": r, "c": q[0], "e": 1.0 if k == "L" else -1.0, "open": 0.0, "wil": false, "bladen": [], "half": 0.5}
+				var d := {"r": r, "c": q[0], "e": 1.0 if k == "L" else -1.0, "open": 0.0, "wil": false, "vraag": 0.0, "vrij": false, "bladen": [], "half": 0.5}
 				for i in an.get_track_count():
 					var pad := String(an.track_get_path(i))
 					if pad.contains(n + "_"):
 						d["bladen"].append([basis_.get_node(NodePath(an.track_get_path(i).get_concatenated_names())), an, i])
 				d["trede"] = _trede(d)
+				_knoppen(d)
 				deuren.append(d)
 		if kop:
 			var pa := ap.get_animation("Personeelsdeur_open")
@@ -67,15 +73,21 @@ func _ready() -> void:
 				zitplekken.append([v.x, v.y, (-1.0 if t.basis.x.x > 0.0 else 1.0) * (-1.0 if r["gedraaid"] else 1.0)])
 		_loopvakken(r)
 		_licht(r)
+	var ka := ap.get_animation("Koppeling_uit")
+	for nr in [1, 8]:
+		kop[nr] = {"open": 0.0, "wil": false, "anim": ka, "sporen": []}
+		for i in ka.get_track_count():
+			if String(ka.track_get_path(i)).contains("Rijtuig_%d_" % nr):
+				kop[nr]["sporen"].append([basis_.get_node(NodePath(ka.track_get_path(i).get_concatenated_names())), i, ka.track_get_type(i)])
 	_pan = ap.get_animation("Stroomafnemer_op")
 	for i in _pan.get_track_count():
 		_pan_sporen.append([basis_.get_node(NodePath(_pan.track_get_path(i).get_concatenated_names())), i, _pan.track_get_type(i)])
 	stroomafnemers(0.0)
-	for n in ["poort_deur", "poort_goed", "poort_fout"]:
+	for n in ["poort_deur", "poort_goed", "poort_fout", "deur_piep", "deur_knop", "koppeling"]:
 		var a := AudioStreamPlayer3D.new()
 		a.stream = load("res://geluid/%s.wav" % n)
 		a.volume_db = -9.0
-		a.max_distance = 30.0
+		a.max_distance = 60.0 if n == "koppeling" else 30.0
 		add_child(a)
 		_geluid[n] = a
 
@@ -184,6 +196,126 @@ func _trede(d: Dictionary) -> Node3D:
 	return h
 
 
+## Drukknoppen bij een reizigersdeur: buiten op het deurblad, binnen op de wand ernaast. Groene ring = vrijgegeven.
+func _knoppen(d: Dictionary) -> void:
+	if not _aan:
+		_aan = StandardMaterial3D.new()
+		_aan.albedo_color = Color("1fd38a")
+		_aan.emission_enabled = true
+		_aan.emission = Color("1fd38a")
+		_aan.emission_energy_multiplier = 2.2
+		_uit = StandardMaterial3D.new()
+		_uit.albedo_color = Color(0.20, 0.22, 0.25)
+		_uit.roughness = 0.5
+	d["ringen"] = []
+	var v := trein_maat(d["r"], d["c"], d["e"])
+	var naast := trein_maat(d["r"], d["c"] + (0.69 if d["c"] > 10.0 else -0.69), d["e"])
+	var s := signf(v.y)
+	# buiten: vast aan het blad, zodat hij mee opzij schuift
+	var blad: Node3D = d["bladen"][1][0]
+	var buiten := Node3D.new()
+	add_child(buiten)
+	buiten.global_transform = global_transform * Transform3D(Basis.IDENTITY, Vector3(-v.x + (0.11 if to_local(blad.global_position).x > -v.x else -0.11), 1.50, s * 1.462))
+	buiten.reparent(blad)
+	_knop(buiten, s, d)
+	var binnen_ := Node3D.new()
+	binnen_.position = Vector3(-naast.x, 2.36, s * WAND)
+	add_child(binnen_)
+	_knop(binnen_, -s, d)
+
+
+func _knop(h: Node3D, naar: float, d: Dictionary) -> void:
+	var plaat := StandardMaterial3D.new()
+	plaat.albedo_color = Color(0.05, 0.06, 0.08)
+	plaat.roughness = 0.4
+	for q in [[0.058, 0.014, plaat, 0.004], [0.043, 0.012, null, 0.010], [0.031, 0.016, plaat, 0.014]]:
+		var c := CylinderMesh.new()
+		c.top_radius = q[0]
+		c.bottom_radius = q[0]
+		c.height = q[1]
+		c.radial_segments = 28
+		var mi := MeshInstance3D.new()
+		mi.mesh = c
+		mi.material_override = q[2] if q[2] else _uit
+		mi.rotation.x = PI / 2
+		mi.position.z = naar * q[3]
+		mi.visibility_range_end = 40.0
+		h.add_child(mi)
+		if not q[2]:
+			d["ringen"].append(mi)
+	var l := Label3D.new()          # pijltjes: open
+	l.text = "◄►"
+	l.font_size = 40
+	l.pixel_size = 0.0009
+	l.position.z = naar * 0.0235
+	l.rotation.y = 0.0 if naar > 0.0 else PI
+	l.outline_size = 0
+	l.modulate = Color("eef3fc")
+	l.visibility_range_end = 10.0
+	h.add_child(l)
+
+
+## Reizigersdeur vlakbij, van binnen of van buiten (of null).
+func reizigersdeur(q: Vector3) -> Variant:
+	for d in deuren:
+		var v := trein_maat(d["r"], d["c"], d["e"])
+		var a := q.y * signf(v.y)
+		if absf(q.x - v.x) < 1.15 and a > 0.35 and a < 3.0 and q.z > 0.2 and q.z < 2.2:
+			return d
+	return null
+
+
+## Op de knop drukken. Geeft "open", "dicht" of "nee" (niet vrijgegeven: de trein rijdt, vertrekt, of er is geen perron).
+func druk(d: Dictionary) -> String:
+	var v := trein_maat(d["r"], d["c"], d["e"])
+	if not d["vrij"]:
+		_klink("poort_fout", v)
+		return "nee"
+	_klink("deur_knop", v)
+	if d["vraag"] > 0.0:
+		d["vraag"] = 0.0
+		return "dicht"
+	d["vraag"] = OPEN_SEC
+	return "open"
+
+
+## Alle vrijgegeven deuren tegelijk (conducteur bij een deur, of de machinist). Staat er één open, dan gaan ze dicht.
+func alle_deuren() -> String:
+	var vrij := deuren.filter(func(d): return d["vrij"])
+	if vrij.is_empty():
+		return "nee"
+	var dicht := vrij.any(func(d): return d["vraag"] > 0.0)
+	for d in vrij:
+		d["vraag"] = 0.0 if dicht else 1e9      # centraal geopend blijft open
+	return "dicht" if dicht else "open"
+
+
+func deuren_open() -> int:
+	return deuren.filter(func(d): return d["open"] > 0.02).size()
+
+
+## Koppeling van kopwagen nr (1 = voor, 8 = achter): boegdeuren open en koppeling uit, of weer in. Alleen bij stilstand.
+func koppel(nr: int) -> String:
+	if rijden.v > 0.5 or rijden.fase in [rijden.Fase.RIJDEN, rijden.Fase.DEUREN] and nr == 1 and not rijden.te_voet:
+		return "nee"
+	kop[nr]["wil"] = not kop[nr]["wil"]
+	_klink("koppeling", Vector2(0.0 if nr == 1 else maten["lengte"], 0.0))
+	return "open" if kop[nr]["wil"] else "dicht"
+
+
+func koppeling_uit() -> bool:
+	return kop[1]["open"] > 0.0 or kop[8]["open"] > 0.0 or kop[1]["wil"] or kop[8]["wil"]
+
+
+## Sta je buiten bij een neus, of bij de lessenaar van de achterste cabine? Dan het nummer van die kopwagen, anders 0.
+func bij_neus(q: Vector3) -> int:
+	for nr in [1, 8]:
+		var m: float = q.x if nr == 1 else maten["lengte"] - q.x
+		if absf(q.y) < 3.4 and q.z < 1.0 and m > -3.0 and m < 2.2:
+			return nr
+	return 8 if q.x > maten["lengte"] - 7.6 and q.x < maten["lengte"] - 5.5 and absf(q.y) < 1.0 and q.z > 0.9 and q.z < 2.0 else 0
+
+
 func _kant(d: Dictionary) -> float:
 	return -d["e"] if d["r"]["gedraaid"] else d["e"]
 
@@ -226,18 +358,37 @@ func stap(dt: float) -> void:
 	var F = rijden.Fase
 	var mag: bool = rijden.v < 0.5 and rijden.fase in [F.INSTAPPEN, F.AANGEKOMEN, F.LADEN]
 	for d in deuren:
-		var wil: bool = mag
-		if wil and not d["wil"]:
-			wil = perron(d)
+		if mag != d.get("mag", false):      # net tot stilstand gekomen: alleen vrijgeven waar een perron ligt
+			d["mag"] = mag
+			d["vrij"] = mag and perron(d)
+			for m in d["ringen"]:
+				m.material_override = _aan if d["vrij"] else _uit
+		if not d["vrij"]:
+			d["vraag"] = 0.0
+		elif d["vraag"] > 0.0 and d["open"] >= 1.0:
+			d["vraag"] = maxf(0.0, d["vraag"] - dt)
+		var wil: bool = d["vraag"] > 0.0
 		if d["open"] > 0.05 and not wil and _in_deur(d):
 			wil = true                      # niet dicht op iemand
 		if wil != d["wil"]:
 			d["wil"] = wil
+			if not wil:
+				_klink("deur_piep", trein_maat(d["r"], d["c"], d["e"]))
 		_beweeg(d, dt / (2.6 if wil else DICHT_SEC), dt)
 	for d in pers:
 		d["tijd"] = maxf(0.0, d["tijd"] - dt)
 		d["wil"] = rijden.v < 0.5 and (d["tijd"] > 0.0 or d["open"] > 0.05 and _in_deur(d))
 		_beweeg(d, dt / 1.1, dt)
+	for nr in kop:
+		var k: Dictionary = kop[nr]
+		var was_: float = k["open"]
+		k["open"] = move_toward(was_, 1.0 if k["wil"] else 0.0, dt / 4.0)
+		if k["open"] != was_:
+			for s in k["sporen"]:
+				if s[2] == Animation.TYPE_POSITION_3D:
+					s[0].position = k["anim"].position_track_interpolate(s[1], k["open"] * k["anim"].length)
+				else:
+					s[0].quaternion = k["anim"].rotation_track_interpolate(s[1], k["open"] * k["anim"].length)
 	for t in tussen:
 		var bij := false
 		if absf(speler.x) < 1e5 and speler.z > 0.9 and absf(speler.y) < 1.5:
@@ -298,7 +449,7 @@ func _doorgang(m: float, d: float) -> Variant:
 
 ## Kan je hier niet staan? q = (m, d, h) van je voeten.
 func vast(q: Vector3) -> bool:
-	if q.z > 3.45 or q.x < -0.35 or q.x > maten["lengte"] + 0.35 or absf(q.y) > 1.45 + 0.3:
+	if q.z > 3.45 or q.x < -0.35 or q.x > maten["lengte"] + 0.35 or absf(q.y) > 1.87:      # tot de perronrand, anders val je in de spleet
 		return false
 	if _doorgang(q.x, q.y) != null:
 		return false
