@@ -15,7 +15,7 @@ De Nimbus TGV op spoor 8 in **Rutledge Centraal**, in ochtendlicht, in [Godot 4.
 | Esc | stoppen |
 
 ## Rijden met de echte DMI
-De DMI van de site (`HS_DMI.html?hs3d=1`) draait rechtsonder in een webview en rekent alles: snelheid, remmen, bewaking en cabinesein. `scripts/rijden.gd` stuurt alleen de hendel door en zet de trein op de plek die de DMI geeft.
+De DMI van de site (`HS_DMI.html?hs3d=1`) draait in een webview in het dashboard en rekent alles: snelheid, remmen, bewaking en cabinesein. `scripts/rijden.gd` stuurt alleen de hendel door en zet de trein op de plek die de DMI geeft.
 
 1. Eenmalig: **AssetLib** (bovenaan in de editor) → zoek **Godot WRY** → *Download* → *Install*. Daarna Godot herstarten. De add-on (map `godot_wry/` of `addons/godot_wry/`) gaat niet mee in git.
 2. **F5**. Even wachten tot de DMI geladen is ("Instappen in Rutledge Centraal").
@@ -29,10 +29,18 @@ De DMI van de site (`HS_DMI.html?hs3d=1`) draait rechtsonder in een webview en r
 | B | volle rem |
 | Spatie | ACK (na een noodrem: eerst stilstaan) |
 | R | opnieuw (bij stilstand) |
+| H | hoorn |
+| G | treingeluid aan of uit |
+| V | DMI in het dashboard of los rechtsonder |
 
 Zonder internet of zonder de add-on blijft de scène gewoon staan, met een melding linksboven.
 
 **Brug.** De DMI stuurt elk bericht als JSON-tekst naar `window.ipc.postMessage` (dat zet Godot WRY in de pagina; komt binnen als het signaal `ipc_message`); Godot stuurt terug met `window.postMessage(bericht, location.origin)`. Controle zonder Godot: `node tools/test/dmi_brug.mjs --site ../mister-yoshi.github.io` (een browser speelt Godot WRY na, met de echte DMI en de laatste back-up van HS Net). Het script zelf: `godot --headless --path . -s res://tests/rijden_test.gd`.
+
+## Cabine en geluid
+`scripts/cabine.gd` bouwt de bok in code: de machinist zit in het midden, achter een schuine voorruit in het vlak van de neus. De echte DMI (webview) wordt precies op het middelste scherm gelegd; kijk je opzij, dan gaat hij naar rechtsonder. De twee andere schermen tonen alleen wat de DMI en het routebestand geven.
+
+`scripts/geluid.gd` speelt rollen, wind, motor, remmen, deuren, wissels, hoorn en vogels. De geluiden zijn berekend met `python3 tools/geluid.py`: geen opnames. De signalen van de DMI komen uit de DMI zelf.
 
 ## Twee ritten
 | Scène | Rit | Bovenleiding |
@@ -55,7 +63,7 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 | De Nimbus (8 rijtuigen, 202 m) | `hs-nimbus3d.js` van de site via `tools/nimbus-export.mjs` | `modellen/nimbus.glb`, 180° gedraaid (neus naar +X) |
 | Snelheid, bewaking, cabinesein | de **echte HS DMI** | webview rechtsonder, `scripts/rijden.gd` |
 
-**Assen.** Het routebestand is in meters: `x` langs de route (0 = stopplaats in het vertrekstation), `y` naar links, `z` omhoog. In Godot: `X = x`, `Y = z`, `Z = −y`. In Hoggynesië rijd je links; de machinist zit links (camera *Bok*).
+**Assen.** Het routebestand is in meters: `x` langs de route (0 = stopplaats in het vertrekstation), `y` naar links, `z` omhoog. In Godot: `X = x`, `Y = z`, `Z = −y`. In Hoggynesië rijd je links; de machinist zit in het midden van de smalle neus (camera *Bok*).
 
 `scripts/route.gd` is een `@tool`-script: je ziet het spoor ook in de editor. Vink bij *Route* **Opnieuw** aan om het opnieuw te bouwen. Wat het bouwt (knoop *Gebouwd*) wordt niet in de scène opgeslagen.
 

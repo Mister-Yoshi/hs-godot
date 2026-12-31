@@ -1,9 +1,12 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/route.gd" id="1_route"]
 [ext_resource type="Script" path="res://scripts/kijken.gd" id="2_kijk"]
 [ext_resource type="PackedScene" path="res://modellen/nimbus.glb" id="3_nimbus"]
 [ext_resource type="Script" path="res://scripts/rijden.gd" id="4_rijden"]
+
+[ext_resource type="Script" path="res://scripts/cabine.gd" id="5_cabine"]
+[ext_resource type="Script" path="res://scripts/geluid.gd" id="6_geluid"]
 
 [sub_resource type="PhysicalSkyMaterial" id="lucht_ochtend"]
 rayleigh_coefficient = 2.0
@@ -58,6 +61,7 @@ environment = SubResource("ochtend")
 rotation_degrees = Vector3(-6, 128, 0)
 light_color = Color(1, 0.8, 0.6, 1)
 light_energy = 1.8
+light_cull_mask = 4294967293
 shadow_enabled = true
 directional_shadow_max_distance = 400.0
 directional_shadow_blend_splits = true
@@ -72,11 +76,16 @@ position = Vector3(0, 0.16, -0.05)
 rotation_degrees = Vector3(0, 180, 0)
 
 [node name="Bok" type="Camera3D" parent="Trein"]
-position = Vector3(-3.2, 3.25, -0.55)
-rotation_degrees = Vector3(-3, -90, 0)
-fov = 70.0
-near = 0.1
+position = Vector3(-5.6, 2.62, 0)
+rotation_degrees = Vector3(-8, -90, 0)
+fov = 75.0
+near = 0.05
 far = 6000.0
+
+[node name="Cabine" type="Node3D" parent="Trein" node_paths=PackedStringArray("rijden", "bok")]
+script = ExtResource("5_cabine")
+rijden = NodePath("../../Rijden")
+bok = NodePath("../Bok")
 
 [node name="Perroncamera" type="Camera3D" parent="."]
 position = Vector3(32, 2.35, -4.2)
@@ -99,7 +108,13 @@ bok = NodePath("../Trein/Bok")
 perron = NodePath("../Perroncamera")
 info = NodePath("../Scherm/Info")
 
-[node name="Rijden" type="Node" parent="." node_paths=PackedStringArray("trein", "scherm")]
+[node name="Rijden" type="Node" parent="." node_paths=PackedStringArray("trein", "scherm", "cabine")]
 script = ExtResource("4_rijden")
 trein = NodePath("../Trein")
 scherm = NodePath("../Scherm")
+cabine = NodePath("../Trein/Cabine")
+
+[node name="Geluid" type="Node" parent="." node_paths=PackedStringArray("rijden", "bok")]
+script = ExtResource("6_geluid")
+rijden = NodePath("../Rijden")
+bok = NodePath("../Trein/Bok")

@@ -11,15 +11,17 @@ const DMI_URL := "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1"
 @export_file("*.json") var route_bestand := "res://data/route-rutledge-centraal-rutledge-airport.json"
 @export var trein: Node3D
 @export var scherm: CanvasLayer
-## Grootte van de DMI rechtsonder (pixels).
+## Grootte van de DMI rechtsonder (pixels), als hij niet in het dashboard staat.
 @export var dmi_grootte := Vector2(400, 300)
 ## Taal van de DMI: nl of fr (de DMI kent geen Duits).
 @export var taal := "nl"
 
+## De cabine: daar staat het scherm waar de DMI in past.
+@export var cabine: Node3D
 ## Is maar een deel van de route gebouwd (Route > bouw_tot)? Dan komt er op tijd een melding.
 @export var bouw_tot := 0.0
 
-enum Fase { LADEN, INSTAPPEN, RIJDEN, AANGEKOMEN, VOORBIJ }
+enum Fase { LADEN, INSTAPPEN, DEUREN, RIJDEN, AANGEKOMEN, VOORBIJ }
 
 var fase := Fase.LADEN
 var hendel := 0  # −100 … 100, stappen van 10, zoals op de site
@@ -32,6 +34,11 @@ var cab := ""
 var klaar := false
 var stopbord := 0.0
 var van := ""
+var lijn := ""
+var pp := 0.0        # stroomafnemer, 1 = op
+var in_dashboard := true
+var _deur := 0.0
+var _vak := Rect2()
 var naar := ""  # met spoor
 var trein_lengte := 202.0
 var spoor: Array[Vector2] = []
@@ -82,8 +89,16 @@ func _plaats() -> void:
 	if not webview:
 		return
 	var vp := get_viewport().get_visible_rect().size
-	webview.size = dmi_grootte
-	webview.position = vp - dmi_grootte - Vector2(16, 16)
+	var vak := Rect2(vp - dmi_grootte - Vector2(16, 16), dmi_grootte)
+	if in_dashboard and cabine:
+		var d: Rect2 = cabine.dmi_vak()
+		if d.has_area():
+			vak = Rect2(d.position.round(), d.size.round())
+	if vak == _vak:
+		return
+	_vak = vak
+	webview.size = vak.size
+	webview.position = vak.position
 	if webview.is_inside_tree() and webview.has_method("resize"):
 		webview.call("resize")
 
@@ -111,6 +126,7 @@ func lees_route() -> bool:
 	trein_lengte = float(j.get("trein", {}).get("lengte", 202.0))
 	stopbord = float(j["lengte"])
 	van = String(j["van"]["naam"])
+	lijn = String(j["lijn"]["label"])
 	naar = "%s, spoor %d" % [j["naar"]["naam"], int(j["naar"]["sp"])]
 	start_bericht = (j["dmi"]["start"] as Dictionary).duplicate(true)
 	start_bericht["lang"] = taal
@@ -145,6 +161,12 @@ func stuur(m: Dictionary) -> void:
 	if webview:
 		# de DMI is zelf het bovenste venster: postMessage naar zichzelf (zie HS_DMI.html)
 		webview.call("eval", "window.postMessage(%s,location.origin)" % s)
+
+
+func vertrek() -> void:
+	stuur({"hs3d": "hold", "on": 0})
+	fase = Fase.RIJDEN
+	zeg("Vertrek! W/S = hendel, X = nul, B = volle rem, spatie = ACK")
 
 
 func start() -> void:
@@ -201,6 +223,7 @@ func bericht(json: String) -> void:
 		"st":
 			pos = float(m.get("pos", 0.0))
 			v = float(m.get("v", 0.0))
+			pp = float(m.get("pp", 0.0))
 			op = float(m.get("on", 0)) != 0.0
 			noodrem = bool(m.get("eb", false))
 			ack = bool(m.get("ack", false))
@@ -235,10 +258,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			stuur({"hs3d": "ack"})
 		KEY_ENTER, KEY_KP_ENTER:
 			if fase == Fase.INSTAPPEN:
+				# eerst de deuren dicht, zoals op de site: na 2,5 s laat de DMI de trein los
 				stuur({"hs3d": "snd"})
-				stuur({"hs3d": "hold", "on": 0})
-				fase = Fase.RIJDEN
-				zeg("Vertrek! W/S = hendel, X = nul, B = volle rem, spatie = ACK")
+				fase = Fase.DEUREN
+				_deur = 2.5
+				zeg("Deuren sluiten…")
+		KEY_V:
+			in_dashboard = not in_dashboard
+			_plaats()
 		KEY_R:
 			if klaar and v < 0.5:
 				start()
@@ -246,7 +273,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		stuur({"hs3d": "lv", "lv": hendel / 100.0})
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_plaats()
+	if fase == Fase.DEUREN:
+		_deur -= dt
+		if _deur <= 0.0:
+			vertrek()
 	if status and klaar:
 		var h := "nul"
 		if hendel > 0:

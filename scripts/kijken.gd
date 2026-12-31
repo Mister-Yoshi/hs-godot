@@ -28,7 +28,7 @@ func _zet(c: Camera3D) -> void:
 	c.basis = _basis[c]
 	if info:
 		var waar := "op de bok" if c == bok else "op het perron"
-		info.text = "%s · je kijkt %s\nC = andere camera · rechtermuisknop = rondkijken · muiswiel = zoomen" % [plek, waar]
+		info.text = "%s · je kijkt %s\nC = andere camera · rechtermuisknop = rondkijken · muiswiel = zoomen · H = hoorn · G = geluid · V = DMI in dashboard of los" % [plek, waar]
 
 
 func _unhandled_input(e: InputEvent) -> void:
