@@ -1,5 +1,6 @@
 extends Node3D
 ## HS Godot: uitstappen en rondlopen. E bij stilstand = uitstappen naast de cabine, E bij de cabine = weer instappen.
+## E bij een poortje = kaart voorhouden, E bij een automaat = kaartje halen, K = HS-Kaart pakken of wegstoppen.
 ## Muis = kijken, WASD of pijlen = lopen, Shift = rennen, spatie = springen, Esc = muis los (klik = weer vast).
 
 const LOOP := 1.7             # m/s, wandelen
@@ -26,6 +27,14 @@ var _cam: Camera3D
 var _geluid := {}
 var _tip: Label
 var _oude_tekst := ""
+var hs_kaart := true          # personeel: HS-Kaart op zak. Uit = reiziger, dan heb je een kaartje nodig
+var kaartje := false
+var _hand: MeshInstance3D
+var _hand_m := {}
+var _hand_op := 0.0
+var _scan_t := 0.0
+var _melding := ""
+var _melding_t := 0.0
 
 
 func _ready() -> void:
@@ -34,7 +43,14 @@ func _ready() -> void:
 	_cam.near = 0.06
 	_cam.far = 9000.0
 	add_child(_cam)
-	for n in ["stap_steen", "stap_gras"]:
+	var q := QuadMesh.new()
+	q.size = Vector2(0.0856, 0.054)
+	_hand = MeshInstance3D.new()
+	_hand.mesh = q
+	_hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hand.visible = false
+	_cam.add_child(_hand)
+	for n in ["stap_steen", "stap_gras", "kaartje"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = load("res://geluid/%s.wav" % n)
 		p.volume_db = -17.0
@@ -98,7 +114,7 @@ func uitstappen() -> bool:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if info:
 		_oude_tekst = info.text
-		info.text = "Te voet · muis = kijken · WASD = lopen · Shift = rennen · spatie = springen\nE bij de cabine = instappen · Esc = muis los"
+		info.text = "Te voet · muis = kijken · WASD = lopen · Shift = rennen · spatie = springen\nE = instappen, kaart scannen of kaartje halen · K = HS-Kaart · Esc = muis los"
 	return true
 
 
@@ -183,7 +199,88 @@ func _voetstap(extra: float) -> void:
 	p.play()
 
 
+## De poortjes in de buurt, of null.
+func poortje():
+	for q in route.wereld.poortjes:
+		if q.dichtbij(plek):
+			return q
+	return null
+
+
+func bij_automaat() -> bool:
+	return route.wereld.automaten.any(func(a): return Vector2(a.x - plek.x, a.y - plek.y).length() < 1.6 and absf(a.z - plek.z) < 1.0)
+
+
+func zeg(t: String, sec := 3.0) -> void:
+	_melding = t
+	_melding_t = sec
+
+
+## E te voet: wat er het dichtst bij je is.
+func gebruik() -> String:
+	if bij_deur() and instappen():
+		return "instappen"
+	var q = poortje()
+	if q:
+		var uit: String = q.scan(plek, hs_kaart or kaartje)
+		_scan_t = 0.5 if hs_kaart or kaartje else 0.0
+		if uit == "kaart":
+			zeg("Geen geldig kaartje. Haal er een bij de automaat in de hal, of pak je HS-Kaart (K)")
+		elif uit == "kant":
+			zeg("Dit poortje is alleen voor de andere kant op")
+		return uit
+	if bij_automaat():
+		if hs_kaart:
+			zeg("Niet nodig: je hebt je HS-Kaart op zak")
+			return ""
+		if kaartje:
+			zeg("Je hebt al een kaartje")
+			return ""
+		kaartje = true
+		_geluid["kaartje"].play()
+		zeg("Kaartje uit de automaat. Houd het voor een poortje")
+		return "kaartje"
+	return ""
+
+
+func wissel_kaart() -> void:
+	hs_kaart = not hs_kaart
+	zeg("HS-Kaart gepakt: je loopt als personeel" if hs_kaart else "HS-Kaart weggestopt: je loopt als reiziger")
+
+
+## Kaart of kaartje in je hand: komt omhoog bij een poortje en gaat naar voren als je scant.
+func _toon_hand(dt: float) -> void:
+	var heeft := hs_kaart or kaartje
+	_scan_t = maxf(0.0, _scan_t - dt)
+	_hand_op = move_toward(_hand_op, 1.0 if heeft and (poortje() != null or _scan_t > 0.0 or (_melding_t > 0.0 and _melding.contains("epakt"))) else 0.0, dt * 4.0)
+	_hand.visible = _hand_op > 0.01
+	if not _hand.visible:
+		return
+	var fr: bool = route.R.get("dmi", {}).get("lang", "nl") == "fr"
+	var n := ("hs-kaart" if hs_kaart else "kaartje") + ("-fr" if fr else "")
+	if not _hand_m.has(n):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://borden/%s.png" % n)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.roughness = 0.35
+		m.no_depth_test = true             # steekt niet in de zuil van het poortje
+		m.render_priority = 10
+		m.emission_enabled = true          # ook in een donkere hal te lezen
+		m.emission_texture = m.albedo_texture
+		m.emission_energy_multiplier = 0.35
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_hand_m[n] = m
+	_hand.material_override = _hand_m[n]
+	_hand.scale = Vector3.ONE if hs_kaart else Vector3(1.0, 0.74, 1.0)
+	var o := smoothstep(0.0, 1.0, _hand_op)
+	var s := sin(PI * clampf(_scan_t / 0.5, 0.0, 1.0))
+	_hand.position = Vector3(0.10, lerpf(-0.22, -0.075, o) - s * 0.03, -0.20 - s * 0.09)
+	_hand.rotation = Vector3(-0.35 - s * 0.5, -0.18, 0.06)
+
+
 func _process(dt: float) -> void:
+	for q in route.wereld.poortjes:
+		q.stap(dt, plek if te_voet else Vector3(1e6, 0, 0))
 	if not te_voet:
 		_tip.text = "E = uitstappen" if kan_uit() and get_viewport().get_camera_3d() == bok else ""
 		return
@@ -193,18 +290,33 @@ func _process(dt: float) -> void:
 		wil.y = float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
 	loop(minf(dt, 0.05), wil, Input.is_key_pressed(KEY_SHIFT), Input.is_key_pressed(KEY_SPACE))
 	_zet_camera()
-	_tip.text = "E = instappen" if bij_deur() else ""
+	_toon_hand(dt)
+	_melding_t -= dt
+	if _melding_t > 0.0:
+		_tip.text = _melding
+	elif bij_deur():
+		_tip.text = "E = instappen"
+	elif poortje() != null:
+		_tip.text = "E = HS-Kaart scannen" if hs_kaart else ("E = kaartje scannen" if kaartje else "Je hebt een kaartje nodig · K = HS-Kaart pakken")
+	elif bij_automaat() and not hs_kaart and not kaartje:
+		_tip.text = "E = kaartje halen"
+	else:
+		_tip.text = ""
 
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_E:
 		if te_voet:
-			instappen()
+			gebruik()
 		else:
 			uitstappen()
 		get_viewport().set_input_as_handled()
 		return
 	if not te_voet:
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_K:
+		wissel_kaart()
+		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw = wrapf(_yaw - e.relative.x * 0.0024, -PI, PI)

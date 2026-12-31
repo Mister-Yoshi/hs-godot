@@ -7,6 +7,8 @@ func ok(c: bool, t: String) -> void:
 	if not c: fout += 1
 func toets(r, k: Key) -> void:
 	var e := InputEventKey.new(); e.keycode = k; e.pressed = true; r._unhandled_input(e)
+func _wacht(tik: Callable) -> bool:
+	tik.call(0.5); return true
 func _initialize():
 	var n = load("res://scenes/rutledge.tscn").instantiate(); root.add_child(n)
 	await process_frame
@@ -94,11 +96,28 @@ func _initialize():
 	var voor: Vector3 = l.plek; ga.call(Vector2(-20.0, -1.0), 4.0)
 	ok(l.plek.y > 1.5, "de trein houdt je tegen (y %.2f)" % l.plek.y)
 	ok(ga.call(Vector2(-255.0, 3.6), 80.0) and ga.call(Vector2(-256.0, -2.3), 20.0), "naar het dwarsperron voor de hal")
-	ok(ga.call(Vector2(-280.0, -2.3), 20.0) and absf(l.plek.z - 0.65) < 0.02, "de stationshal in")
+	var po = w.poortjes[0]; var by: float = po.banen[6]["y"]
+	var tik := func(sec: float) -> void:
+		for i in int(sec * 30.0): po.stap(1.0 / 30.0, l.plek)
+	ok(po.banen.size() == 12 and w.automaten.size() == 5, "12 poortjes en 5 automaten")
+	ga.call(Vector2(-261.5, by), 8.0); ga.call(Vector2(-280.0, by), 4.0)
+	ok(l.plek.x > po.x, "dicht poortje houdt je tegen (x %.2f)" % l.plek.x)
+	ok(l.gebruik() == "open", "HS-Kaart scannen: poortje open"); tik.call(0.5)
+	ok(ga.call(Vector2(-270.0, by), 8.0) and absf(l.plek.z - 0.65) < 0.02, "door het poortje de stationshal in")
+	tik.call(6.0); ok(po.banen[6]["open"] == 0.0 and po.banen[6]["blok"][4] < 1.0, "poortje gaat achter je dicht")
+	l.wissel_kaart(); l.plek = Vector3(-265.6, by, 0.65)
+	ok(l.gebruik() == "kaart", "reiziger zonder kaartje: rood kruis"); tik.call(0.6)
+	ga.call(Vector2(-255.0, by), 3.0); ok(l.plek.x < po.x, "en het poortje blijft dicht")
+	l.plek = Vector3(w.automaten[2].x, w.automaten[2].y - 0.9, 0.65); ok(l.gebruik() == "kaartje", "kaartje uit de automaat")
+	l.plek = Vector3(-265.6, po.banen[5]["y"], 0.65); ok(l.gebruik() == "kant", "uitgangspoortje: niet naar binnen")
+	l.plek = Vector3(-265.6, po.banen[0]["y"], 0.65); ok(l.gebruik() == "open", "met kaartje door het brede poortje"); tik.call(0.5)
+	ok(ga.call(Vector2(-258.0, po.banen[0]["y"]), 6.0), "op het dwarsperron")
+	l.wissel_kaart(); tik.call(7.0); l.plek = Vector3(-270.0, -2.3, 0.65)
+	ok(ga.call(Vector2(-280.0, -2.3), 20.0), "verder de hal door")
 	ok(ga.call(Vector2(-310.0, -2.3), 20.0) and l.plek.z < 0.0, "door de deur en de treden af, het stationsplein op (%.2f)" % l.plek.z)
 	ga.call(Vector2(-280.0, 9.0), 6.0); ok(l.plek.x < -294.0, "door een muur lopen kan niet (x %.1f)" % l.plek.x)
 	ok(not l.instappen(), "ver van de trein kun je niet instappen")
-	ok(ga.call(Vector2(-300.0, -2.3), 20.0) and ga.call(Vector2(-256.0, -2.3), 30.0) and ga.call(Vector2(-255.0, 3.6), 20.0) and ga.call(Vector2(-7.6, 3.2), 80.0) and l.instappen() and not r.te_voet, "terug naar de cabine en instappen")
+	ok(ga.call(Vector2(-300.0, -2.3), 20.0) and ga.call(Vector2(-268.0, -2.3), 30.0) and ga.call(Vector2(-265.6, by), 8.0) and l.gebruik() == "open" and _wacht(tik) and ga.call(Vector2(-256.0, by), 10.0) and ga.call(Vector2(-255.0, 3.6), 20.0) and ga.call(Vector2(-7.6, 3.2), 80.0) and l.instappen() and not r.te_voet, "terug naar de cabine en instappen")
 	# van het perron af en er weer op springen
 	l.uitstappen(); l.plek = Vector3(20.0, 2.4, 0.65)
 	ga.call(Vector2(20.0, 0.0), 3.0); ok(l.plek.z < 0.0, "van de perronrand af: je staat op het spoor")

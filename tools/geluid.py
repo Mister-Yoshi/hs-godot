@@ -63,3 +63,9 @@ q = t(.06); bewaar("tik", (np.sin(2 * np.pi * 1400 * q) + ruis(.06, lambda f: ba
 # voetstappen: steen (perron, plein) en gras
 q = t(.16); bewaar("stap_steen", (np.sin(2 * np.pi * 120 * q) * np.exp(-q * 70) + ruis(.16, lambda f: band(f, 1700, .8)) * .35 * np.exp(-q * 75) + ruis(.16, lambda f: band(f, 3200, .5)) * .12 * np.exp(-((q - .05) / .02) ** 2)) * np.minimum(q / .002, 1), .6)
 q = t(.24); bewaar("stap_gras", ruis(.24, lambda f: band(f, 2600, .9)) * (np.exp(-((q - .04) / .03) ** 2) + .6 * np.exp(-((q - .12) / .04) ** 2)) * np.minimum((.24 - q) / .03, 1), .5)
+# poortjes: goed (twee tonen omhoog), fout (laag) en de deurtjes
+def toon(f, sec): q = t(sec); return (np.sin(2 * np.pi * f * q) + .25 * np.sin(4 * np.pi * f * q)) * np.minimum(np.minimum(q / .004, 1), (sec - q) / .02)
+bewaar("poort_goed", np.concatenate([toon(1175, .08), toon(1760, .15)]), .5)
+bewaar("poort_fout", np.concatenate([toon(330, .16), np.zeros(int(.06 * SR)), toon(262, .28)]), .55)
+q = t(.5); bewaar("poort_deur", ruis(.5, lambda f: band(f, 900, .8)) * np.sin(np.pi * q / .5) ** 1.5 * .5 + np.sin(2 * np.pi * 95 * q) * np.exp(-((q - .43) / .02) ** 2), .5)
+q = t(.9); bewaar("kaartje", ruis(.9, lambda f: band(f, 2400, .6)) * (np.sin(2 * np.pi * 14 * q) > 0) * np.exp(-((q - .4) / .3) ** 2) * .6 + np.concatenate([np.zeros(int(.72 * SR)), toon(1560, .18)])[:len(q)], .5)

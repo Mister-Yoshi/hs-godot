@@ -8,6 +8,8 @@ const STAP := 0.45            # zo hoog stap je zonder te springen
 const LANG := 1.75
 
 var land                      # landschap.gd: hoogte van het terrein
+var poortjes: Array = []      # poortjes.gd, met scan()
+var automaten: Array = []     # Vector3 (x, y, z): waar je een kaartje kunt halen
 var vloeren: Array = []       # [x0, x1, y0, y1, z bij x0, z bij x1]
 var _blok: Array = []         # [x0, x1, y0, y1, z0, z1]
 var _raster := {}
@@ -17,7 +19,7 @@ func vloer(x0: float, x1: float, y0: float, y1: float, z: float, z1 := NAN) -> v
 	vloeren.append([minf(x0, x1), maxf(x0, x1), minf(y0, y1), maxf(y0, y1), z, z if is_nan(z1) else z1])
 
 
-func blok(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> void:
+func blok(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> Array:
 	var b := [minf(x0, x1), maxf(x0, x1), minf(y0, y1), maxf(y0, y1), z0, z1]
 	var i := _blok.size()
 	_blok.append(b)
@@ -27,6 +29,7 @@ func blok(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> v
 			if not _raster.has(k):
 				_raster[k] = []
 			_raster[k].append(i)
+	return b                  # b[4] (onderkant) mag later veranderen: zo gaat een poortje open
 
 
 func paal(x: float, y: float, r: float, z0 := -0.5, z1 := 6.0) -> void:

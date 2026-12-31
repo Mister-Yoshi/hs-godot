@@ -61,6 +61,10 @@ Waar in HS Net de beveiliging of de spanning wisselt, zet `tools/hsroute.mjs` de
 ### Uitstappen en rondlopen
 Staat de trein stil, dan stap je met **E** uit naast de cabine (aan de perronkant als er een perron is). Muis = kijken, **WASD** of pijlen = lopen, **Shift** = rennen, spatie = springen, **Esc** = muis los (klik = weer vast). Bij de cabine stap je met **E** weer in. Onderweg uitstappen kan ook als je stilstaat: de rem gaat er dan op.
 
+**Poortjes en HS-Kaart** (Rutledge Centraal, `scripts/poortjes.gd`): twaalf poortjes tussen de hal en de perrons. **E** bij een poortje = kaart voorhouden. Je begint als personeel met de HS-Kaart; met **K** stop je hem weg en loop je als reiziger, dan haal je met **E** een kaartje bij een automaat. Rood kruis = geen geldig kaartje, of een poortje voor de andere kant op.
+
+**Taal**: in het gewest Rutledge ligt de bordtaal in HS Net niet vast. Daar zijn wegwijzers en gevel NL/FR en wisselen de perrons elkaar af (spoor 1|2 NL, 3|4 FR, 5|6 NL …), naambord en perronbord samen. Wegwijzers, HS-Kaart en kaartje: `node tools/wegwijzers.mjs`; naam- en perronborden: `node tools/borden.mjs --station s2`. Letter: Outfit (`fonts/`, OFL; in Bold zijn overlappende lijnen samengevoegd, anders missen de 3D-letters stukken).
+
 `scripts/lopen.gd` is de loopstand, `scripts/wereld.gd` weet waar vloeren en obstakels zijn. Wie iets bouwt, meldt het daar: `wereld.vloer()` (begaanbaar), `wereld.blok()` en `wereld.paal()` (houdt je tegen). Rutledge Centraal heeft een stationshal waar je in kunt; op Rutledge Airport gaan er trappen naar de loopbrug.
 
 `scripts/stations.gd` kiest de vorm op basis van HS Net: een groot kopstation krijgt een kap van drie beuken en een hoofdgebouw met klokkentoren, een groot doorgaand station een golvend dak, passerelle en terminal, en de rest vlinderkappen en een bakstenen gebouw. De borden in `borden/` zijn echte beelden van de site (`node tools/borden.mjs`): het naambord uit HS-Diensten en de perronborden uit HS Reisinformatie, stand 31 december 2026, 07:42. Ze zijn dus niet live.

@@ -7,6 +7,7 @@ extends RefCounted
 ## Borden (borden/) zijn echte beelden van de site, gemaakt met tools/borden.mjs: naambord uit HS-Diensten, perronbord uit HS Reisinformatie.
 
 const Land := preload("res://scripts/landschap.gd")
+const Poortjes := preload("res://scripts/poortjes.gd")
 const Bov := preload("res://scripts/bovenleiding.gd")
 const STOOTJUK := 4.4       # stootjukken, meter vanaf het begin van het perron
 const UUR := 7
@@ -15,6 +16,7 @@ const MINUUT := 42
 var wereld                   # wereld.gd: vloeren en obstakels voor wie uitstapt
 var ouder: Node3D
 var vrij: Array = []         # [x0, x1, y0, y1] van gebouwen, voor landschap.gd
+var R_perrons: Array = []    # perrons van het station dat gebouwd wordt
 var _m := {}
 var _tex := {}
 
@@ -35,6 +37,75 @@ func bouw(naar: Node3D, R: Dictionary, bouw_van: float) -> void:
 
 
 # ---------- hulpjes ----------
+
+## In het gewest Rutledge ligt de bordtaal in HS Net niet vast: daar is alles NL en FR.
+static func tweetalig(s: Dictionary) -> bool:
+	return s["gewest"] == "Rutledge"
+
+
+## Naambord op een perron: perron 1|2 Nederlands, 3|4 Frans, 5|6 Nederlands … (de perronborden zijn net zo gemaakt)
+static func naambord(s: Dictionary, spoor: int) -> String:
+	return "naam-%s%s.png" % [s["id"], "-fr" if tweetalig(s) and ((spoor - 1) >> 1) % 2 == 1 else ""]
+
+
+## Verlichte losse letters op een gevel, met het HS-logo ervoor en de S van de S-treinen erachter. h = letterhoogte (em).
+## Lokaal gelezen van links naar rechts; `kijk` = draaiing, plek = midden.
+func gevelletters(s: Dictionary, plek: Vector3, h: float, kijk: float) -> void:
+	var t: String = s["naam"]
+	if tweetalig(s) and s["naamFr"] != s["naam"]:
+		t += " | " + s["naamFr"]
+	var g := Node3D.new()
+	g.name = "Gevelletters"
+	g.position = plek
+	g.rotation_degrees.y = kijk
+	ouder.add_child(g)
+	var licht := mat("letterlicht", Color(0.97, 0.98, 1.0), 0.4, 0.0, 1.5)
+	var tm := TextMesh.new()
+	tm.font = load("res://fonts/Outfit-Bold.ttf")
+	tm.text = t
+	tm.font_size = 64
+	tm.pixel_size = h / 64.0
+	tm.depth = 0.16
+	var b := tm.get_aabb().size.x
+	var logo := h * 1.35
+	var ring := h * 0.95
+	var totaal := logo + 0.5 * h + b + 0.5 * h + ring
+	var x := -totaal * 0.5
+	var los_ := func(m: Mesh, mt: Material, q: Vector3) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = mt
+		mi.position = q
+		g.add_child(mi)
+		return mi
+	# logo: drie schuine blokken, zelfde verhouding als hs.js
+	var hl := logo * 26.0 / 44.0
+	for k in 3:
+		var st := nieuw()
+		var br: float = logo * [12.0, 12.0, 8.0][k] / 44.0
+		Land.blok(st, Vector3(br * 0.5 + hl * 4.0 / 26.0, 0, 0), Vector3(br, hl, 0.16), Basis(Vector3(1, 0, 0), Vector3(8.0 / 26.0, 1, 0), Vector3(0, 0, 1)))
+		los_.call(st.commit(), mat("logo%d" % k, [Color("ff4136"), Color("4d7cff"), Color("c3c6ca")][k], 0.4, 0.0, 1.1), Vector3(x + logo * k * 14.0 / 44.0, 0, 0))
+	x += logo + 0.5 * h
+	los_.call(tm, licht, Vector3(x + b * 0.5, 0, 0))
+	x += b + 0.5 * h + ring * 0.5
+	var schijf := CylinderMesh.new()
+	schijf.top_radius = ring * 0.5
+	schijf.bottom_radius = ring * 0.5
+	schijf.height = 0.14
+	los_.call(schijf, licht, Vector3(x, 0, 0)).rotation_degrees.x = 90.0
+	var sm := TextMesh.new()
+	sm.font = tm.font
+	sm.text = "S"
+	sm.font_size = 64
+	sm.pixel_size = ring * 0.95 / 64.0
+	sm.depth = 0.05
+	los_.call(sm, mat("letterzwart", Color(0.01, 0.015, 0.03), 0.5), Vector3(x, 0, 0.08))
+	# twee dunne rails waar de letters op staan
+	var st := nieuw()
+	for y in [-h * 0.18, h * 0.18]:
+		Land.blok(st, Vector3(0, y, -0.14), Vector3(totaal, 0.07, 0.07))
+	los_.call(st.commit(), staal(), Vector3.ZERO)
+
 
 static func p(x: float, y: float, z: float) -> Vector3:
 	return Vector3(x, z, -y)
@@ -231,7 +302,7 @@ func perron(s: Dictionary, pr: Dictionary, kap: Array) -> void:
 		if nr % 3 == 1:
 			var z := 3.55
 			for kant in [0.0, 180.0]:
-				bord("Naambord " + s["naam"], "naam-%s.png" % s["id"], p(x, cy, z) + Vector3(0, 0, 0.09 if kant == 0.0 else -0.09), 5.0, 0.55, kant, 0.25)
+				bord("Naambord " + s["naam"], naambord(s, pr["sporen"][0]), p(x, cy, z) + Vector3(0, 0, 0.09 if kant == 0.0 else -0.09), 5.0, 0.55, kant, 0.25)
 			kasten.append(Transform3D(Basis.from_scale(Vector3(5.06, 0.61, 0.16)), p(x, cy, z)))
 			if laag:
 				for dx in [-2.0, 2.0]:
@@ -291,6 +362,7 @@ func perron(s: Dictionary, pr: Dictionary, kap: Array) -> void:
 # ---------- Rutledge Centraal en andere grote kopstations ----------
 
 func kopstation(s: Dictionary, ps: Array) -> void:
+	R_perrons = ps
 	var x0: float = ps[0]["x0"] - 14.0
 	var x1: float = ps[0]["x1"] - 12.0
 	var hoog := -INF
@@ -526,7 +598,7 @@ func hoofdgebouw(s: Dictionary, x: float, hoog: float, laag: float, veer: float)
 	zet("Lijsten", li, mat("lijst", Color(0.84, 0.80, 0.72), 0.9))
 	zet("Plint", pl, plint())
 	zet("Leien dak", dk, leisteen())
-	bord("Gevelbord", "naam-%s.png" % s["id"], p(b0 - 6.75, m, 22.9), 22.0, 2.42, -90.0, 0.5)
+	gevelletters(s, p(b0 - 7.0, m, 22.95), 2.15, -90.0)
 	# voorplein, en de vloer tussen de stootjukken en het gebouw
 	var v := nieuw()
 	vloer(v, b0 - 62.0, b0 + 1.0, laag, hoog, -0.24)
@@ -583,11 +655,37 @@ func hal(s: Dictionary, xv: float, xa: float, m: float, mu: SurfaceTool, li: Sur
 	bord("Vertrekbord", "overzicht-%s.jpg" % s["id"], p(bx - 0.03, m, 13.4), 13.8, 7.76, -90.0, 0.95)
 	klok(p(bx + 0.1, m, 20.3), 1.6, -90.0)
 	klok(p(xa + 0.02, m, 11.6), 1.5, 90.0)
+	# poortjes in de doorgang naar de perrons, met de wegwijzers erboven
+	var po := Poortjes.new()
+	ouder.add_child(po)
+	po.bouw(self, xa - 0.3, m - 16.0, m + 16.0, m, 0.65)
+	po.lampen()
+	wereld.poortjes.append(po)
+	var lijst_ := nieuw()
+	for q in [["links", 8.9], ["midden", 0.0], ["rechts", -8.9]]:
+		var wy: float = m + q[1]
+		var wx := xa - 0.65
+		doos(lijst_, wx - 0.07, wx + 0.07, wy - 4.25, wy + 4.25, 5.55, 7.05)
+		bord("Wegwijzer " + q[0], "weg-%s-%s.png" % [s["id"], q[0]], p(wx - 0.08, wy, 6.3), 8.4, 1.4, -90.0, 0.7)
+		bord("Wegwijzer uitgang", "weg-%s-uitgang.png" % s["id"], p(wx + 0.08, wy, 6.3), 8.4, 1.4, 90.0, 0.7)
+		for d in [-3.4, 3.4]:
+			doos(lijst_, wx - 0.025, wx + 0.025, wy + d - 0.025, wy + d + 0.025, 7.0, 8.7)
+	for pr in R_perrons:   # kleine wegwijzers aan het begin van elk perron
+		var c: float = (pr["y0"] + pr["y1"]) * 0.5
+		var wx: float = pr["x0"] + 1.0
+		doos(lijst_, wx - 0.06, wx + 0.06, c - 1.45, c + 1.45, 3.62, 4.58)
+		for k in [["a", -1.0], ["b", 1.0]]:
+			bord("Spoorwijzer", "weg-%s-%d%s.png" % [s["id"], pr["sporen"][0], k[0]], p(wx + k[1] * 0.07, c, 4.1), 2.8, 0.875, 90.0 * k[1], 0.7)
+		for d in [-1.36, 1.36]:
+			doos(lijst_, wx - 0.04, wx + 0.04, c + d - 0.04, c + d + 0.04, 0.6, 4.1)
+			wereld.paal(wx, c + d, 0.08)
+	zet("Wegwijzerlijst", lijst_, mat("wegwijzer", Color(0.05, 0.06, 0.08), 0.4, 0.5), Vector3.ZERO, true, 300.0)
 	# kaartjesautomaten langs de zijmuur, banken in het midden
 	var kast := nieuw()
 	for i in 5:
 		var ax := xv + 8.0 + i * 2.2
 		muur(kast, ax - 0.45, ax + 0.45, yb - 1.45, yb - 0.6, 0.65, 2.55)
+		wereld.automaten.append(Vector3(ax, yb - 1.45, 0.65))
 		bord("Automaat", "automaat.jpg", p(ax, yb - 1.47, 1.72), 0.62, 0.95, 0.0, 0.9)
 	zet("Automaten", kast, mat("automaat", Color(0.012, 0.137, 0.337), 0.4, 0.2))
 	var banken := []
