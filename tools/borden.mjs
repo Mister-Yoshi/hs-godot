@@ -4,14 +4,14 @@
      In het gewest Rutledge (in HS Net geen vaste taal) wisselen de perrons elkaar af: spoor 1|2 NL, 3|4 FR, 5|6 NL …
    - perronbord: hs_reisinformatie.html?hs=<station>&m=pq&t=<spoor>&tv=1, met HS Net, op het tijdstip van de scène (07:42)
    node tools/borden.mjs [--site ../mister-yoshi.github.io] [--net hsnet.json] [--dag 2026-12-31] [--tijd 07:42] [--station s2,…]
-   HS Net: standaard de laatste back-up (branch hs-backups van de site). Welke stations: alle stations uit data/route-*.json. */
+   HS Net: standaard de laatste back-up (branch hs-backups van de site). Welke stations: alle stations uit data/route-*.json en data/gewest-*.json. */
 import fs from "node:fs"; import path from "node:path"; import http from "node:http"; import { execFileSync } from "node:child_process"; import { createRequire } from "node:module";
 const require = createRequire(import.meta.url); const { chromium } = require("playwright");
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const SITE = path.resolve(arg("site", path.join(ROOT, "..", "mister-yoshi.github.io"))), DAG = arg("dag", "2026-12-31"), TIJD = arg("tijd", "07:42"), UIT = path.join(ROOT, "borden");
 const raw = JSON.parse(arg("net", "") ? fs.readFileSync(arg("net", ""), "utf8") : execFileSync("git", ["-C", SITE, "show", "origin/hs-backups:laatste/hsnet.json"], { encoding: "utf8", maxBuffer: 1 << 28 })), NET = raw.net || raw;
 fs.mkdirSync(UIT, { recursive: true });
-const ST = new Map(); for (const f of fs.readdirSync(path.join(ROOT, "data")).filter((f) => /^route-.*\.json$/.test(f))) { const R = JSON.parse(fs.readFileSync(path.join(ROOT, "data", f), "utf8")); [R.van, R.naar].forEach((s) => ST.set(s.id, s)); }
+const ST = new Map(); for (const f of fs.readdirSync(path.join(ROOT, "data")).filter((f) => /^(route|gewest)-.*\.json$/.test(f))) { const R = JSON.parse(fs.readFileSync(path.join(ROOT, "data", f), "utf8")); (R.stations || [R.van, R.naar]).forEach((s) => ST.set(s.id, s)); }
 if (arg("station", "")) { const w = arg("station", "").split(","); [...ST.keys()].forEach((k) => w.includes(k) || ST.delete(k)); }
 const TWEE = (s) => s.gewest === "Rutledge", FRSPOOR = (s, t) => TWEE(s) && ((t - 1) >> 1) % 2 === 1;
 const TYPE = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".png": "image/png" };

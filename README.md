@@ -39,7 +39,7 @@ Zonder internet of zonder de add-on blijft de scène gewoon staan, met een meldi
 **Brug.** De DMI stuurt elk bericht als JSON-tekst naar `window.ipc.postMessage` (dat zet Godot WRY in de pagina; komt binnen als het signaal `ipc_message`); Godot stuurt terug met `window.postMessage(bericht, location.origin)`. Controle zonder Godot: `node tools/test/dmi_brug.mjs --site ../mister-yoshi.github.io` (een browser speelt Godot WRY na, met de echte DMI en de laatste back-up van HS Net). Het script zelf: `godot --headless --path . -s res://tests/rijden_test.gd`.
 
 ## Cabine en geluid
-De cabine is die van de Nimbus op de site. `scripts/cabine.gd` brengt hem tot leven: de echte DMI (webview) ligt precies op het DMI-scherm (kijk je opzij, dan gaat hij naar rechtsonder), de tractiehendel beweegt mee, het gele lampje knippert als je moet bevestigen, en het linkerscherm toont de stand van de trein.
+De cabine is die van de Nimbus op de site. `scripts/cabine.gd` brengt hem tot leven: het beeld van de echte DMI staat op het DMI-scherm, ook als je rondkijkt of door de cabine loopt (de pagina draait in een hoekje van het venster en stuurt 15 keer per seconde haar beeld; klik op het scherm = tikken, **V** = groot in beeld), de tractiehendel beweegt mee, het gele lampje knippert als je moet bevestigen, en het linkerscherm toont de stand van de trein.
 
 `scripts/geluid.gd` speelt rollen, wind, motor, remmen, deuren, wissels, hoorn en vogels. De geluiden zijn berekend met `python3 tools/geluid.py`: geen opnames. De signalen van de DMI komen uit de DMI zelf.
 
@@ -53,6 +53,49 @@ De cabine is die van de Nimbus op de site. `scripts/cabine.gd` brengt hem tot le
 De HSL-rit is 74 km; de scène bouwt de eerste 20 km (*Route > Bouw Tot* en *Rijden > Bouw Tot*, 0 = alles). Zes kilometer voor het einde komt er een melding om te remmen.
 
 De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per portaal). Code: `scripts/bovenleiding.gd`.
+
+## Vrij rijden in het gewest Rutledge
+`scenes/gewest.tscn` (openen, dan **F6**): 15 stations, 20 baanvakken, 954 km, op de echte afstanden van HS Net. Je begint in Rutledge Centraal op spoor 8, met het vertreksein op rood.
+
+1. **T** = GSM-R. Tik op de kaart een station aan (of druk op het cijfer van een station hiernaast) en **Vraag rijweg** (Enter). HS Net bepaalt de route.
+2. De verkeersleiding stelt de rijweg in één keer in tot je bestemming. Het vertreksein gaat op groen; **Enter** sluit het gesprek, nog eens **Enter** = vertrek.
+3. Onderweg stop je op elk station: deuren vrij, en de verkeersleiding laat je vanzelf door naar het volgende.
+
+- **Kopmaken**: ligt de volgende baan achter je (altijd in een kopstation), dan zegt de verkeersleiding dat. **E** = opstaan, loop door de trein naar de andere cabine en ga daar met **E** zitten. Rijtuig 8 rijdt dan voorop.
+- **De HSL op en af**: een station ligt altijd in HTC-gebied onder 3 kV, de HSL is altijd HCTS onder 25 kV. Vier kilometer van het station ligt de grens, met alles tegelijk: BD op het laatste lichtsein, het bord CAB (of HTC) met Eurobalises (**spatie** = bevestigen) en een spanningssluis (**P** = stroomafnemer neer, en erna weer op). De regel staat in de DMI (`hslZones`); de game leest hem daar uit.
+- **Radiowissel**: bij het GSM-R-bord, een kilometer voor die grens, schakel je over naar de andere verkeersleiding (**T**, **Enter**). Doe je dat niet, dan blijft het sein op het volgende station rood.
+- **J** = bij stilstand springen naar 4,5 km voor de volgende halte (HSL: 7,5 km). **R** = terug naar het laatste station. **ALARM** = noodoproep, met volle rem.
+- **U** = tweede stel aan- of afkoppelen, aan het perron. Met 404 m stop je bij het stopbord plus 101 m, zodat de trein midden op het perron staat. Het tweede stel is dicht: kopmaken doe je dan met **Enter** (je loopt over het perron). De perrons zijn 430 m lang.
+- **Z** = naar het volgende dagdeel, **Shift + Z** = de echte tijd van je computer.
+- Herentals – Pullos kan niet: daar rijdt in HS Net geen lijn die aan beide kanten stopt, en de DMI rijdt altijd op een lijn. Daarom staat op de DMI ook het nummer van de lijn die daar rijdt.
+
+**Waar wat staat.** `tools/gewest.mjs` haalt het gewest uit de echte `hs-net.js` (`data/gewest-rutledge.json`): stations, baanvakken, sporen per lijn, alle routes, en aan welke kant van een station een baanvak ligt (uit de lijnen die er doorheen rijden). `scripts/gewest.gd` maakt van een route een rit; elk station heeft een vaste ligging, dus het staat er in beide rijrichtingen hetzelfde bij. `scripts/rijweg.gd` is de verkeersleiding, `scripts/gsmr.gd` tekent het scherm (ontwerp C met het gesprek van B). Voor de DMI is elk stuk van station tot station een eigen rit.
+
+**Andere treinen.** `scripts/verkeer.gd` laat alle HS-treinen van de dienstregeling rijden: `tools/gewest.mjs` haalt ze uit `HS.net.trips` (`data/verkeer-rutledge.json`), met lijn, tijd, spoor en materieel. Ze wachten op elkaar en op jou, en jij soms op hen. Treinen die dezelfde kant op gaan, verdwijnen in de verte. S 47 en S 62 hebben in HS Net geen treinsoort en rijden dus niet mee. De modellen en de seinen komen van de site: `node tools/treinen-export.mjs`.
+
+**Seinen en borden** zijn die van de site: HTC-lichtseinen met het beeld van het cabinesein, ETCS-borden op de HSL, snelheidsborden (aankondiging, oorsprong, einde), bakens, kilometer- en hectometerpalen. Achter een trein springt het sein op rood.
+
+**Wisselstraten.** Aan elke kant van een station ligt per helft één schuin moederspoor waar de perronsporen een voor een vanaf takken; samen vormen ze een kruiswissel (`maat()` en `_wisselstraat()` in `scripts/gewest.gd`). Lange dwarsliggers, puntstukken, strijkregels en wisselmotoren: `wissels()` in `scripts/bouwer.gd`. Dit wijkt af van de HS 3D-rit op de site, die nog de oude vloeiende bogen heeft.
+
+**Technicentre Rutledge.** Naast de baan achter de wisselstraat van Rutledge Centraal: zeven sporen van 430 m (1 en 2 opstellen, 3 wasstraat, 4 tot en met 7 werkplaats). In Rutledge Centraal kies je op de GSM-R *Technicentre* en met ‹ › (of de pijltjes) een vrij spoor; terug kies je een van de 16 perrons. Je rangeert met de echte DMI in stand SH, cabinesein 40. Te voet neem je er met **E** een andere Nimbus mee; de jouwe blijft staan. De sporen en ritten staan in `scripts/gewest.gd` (`rangeer()`), de gebouwen in `scripts/technicentre.gd`, de geparkeerde treinen in `scripts/vloot.gd`. HS Net kent het Technicentre niet: de plek en de sporen zijn van de game.
+
+**HUD** (`scripts/hud.gd`): rechtsboven de dienstkaart met je haltes, linksonder de hendel, snelheid en cabinesein. De rijtijden komen uit HS Net, vertrek een minuut na de rijweg. **Tab** = aan of uit, **F1** = alle toetsen.
+
+**Personage** (`scripts/personage.gd`): je handen liggen op de hendel en gaan naar de knop die je gebruikt; te voet zie je je lichaam en met **C** jezelf van achteren. **N** wisselt tussen machinist en conducteur, in het Technicentre draag je een hesje en een helm.
+
+**Tijd.** De klok begint om 07:42 en loopt gewoon door; `scripts/dag.gd` zet de zon (eind oktober), lucht, sterren, mist, ramen, koplampen en stationsklokken erop. De vertrekborden zijn plaatjes van 07:42 en lopen niet mee.
+
+**Bochten.** HS Net kent alleen rechte lijnen op de kaart. De bochten zijn verzonnen (vast "toeval", straal 1900 m of meer, HSL 9000 m of meer) en gemeten LANGS het spoor: elk baanvak blijft precies zo lang als in HS Net. Stations liggen recht. Alles in de game rekent in meters langs de route; `scripts/baan.gd` zegt waar dat in de wereld ligt. Elk rijtuig hangt tussen zijn twee draaistellen (`zet()` in `scripts/trein.gd`).
+
+**De wereld bouwt mee.** `scripts/stroom.gd` bouwt stukken van 500 m tot 3,7 km vooruit en ruimt ze achter de trein op, op een andere rekenkern. Het land per stuk staat in `scripts/land_stuk.gd` (ook de taluds en hekken van de HSL), spoor, seinen en borden in `scripts/bouwer.gd`. De oorsprong van de wereld schuift mee, anders rekent Godot na tientallen kilometers te grof.
+
+Is HS Net veranderd, of wil je een ander gewest:
+```
+node tools/gewest.mjs --gewest Rutledge
+node tools/borden.mjs --station s39,s548        # borden van nieuwe stations
+godot --headless --path . -s res://tests/gewest_test.gd
+node tools/test/dmi_rit.mjs                     # elk baanvak op de echte DMI
+```
 
 ## Overgang HTC/HCTS en 3/25 kV
 Waar in HS Net de beveiliging of de spanning wisselt, zet `tools/hsroute.mjs` de borden neer: BD op het laatste HTC-sein, Eurobalises 500 m ervoor en op de grens, CAB boven het doorgestreepte HTC (of andersom), en blauwe bovenleidingsborden: twee strepen = aankondiging, liggende streep = stroomafnemer neer, staande streep = weer op. De lengte van het spanningsloze stuk komt uit de DMI. De DMI kondigt aan en bewaakt; **P** legt de stroomafnemer neer of op. Controle met de echte DMI: `node tools/test/dmi_grens.mjs`.
@@ -108,5 +151,4 @@ node nimbus-export.mjs --site ../../mister-yoshi.github.io
 
 ## Verder
 - Webexport van Godot met de DMI als iframe ernaast (`JavaScriptBridge` + `postMessage`), zodat de rit op de site kan. Nooit de DMI nabouwen (zie CLAUDE.md).
-- Tijd van de dag kiezen (ochtend, middag, zonsondergang, nacht met perronlampen).
-- Echte modellen voor seinen (Infrabel-vorm, HTC), CAB/HTC-borden, perronkappen en stations.
+- Andere treinen uit het Technicentre rijden (de DMI kent ook ICNG, TGV Réseau, TGV Duplex en ICMm).

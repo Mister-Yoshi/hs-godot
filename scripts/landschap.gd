@@ -329,14 +329,9 @@ static func boom(soort: String, zaad: int, ver: bool) -> ArrayMesh:
 	return blad.commit(am)
 
 
-func bomen() -> void:
-	var schors := StandardMaterial3D.new()
-	schors.albedo_color = Color(0.31, 0.25, 0.20)
-	schors.roughness = 1.0
-	var berkschors := schors.duplicate()
-	berkschors.albedo_color = Color(0.60, 0.58, 0.54)
+static func boomsoorten(schors: Material, berkschors: Material) -> Dictionary:
 	var t := plaatje("blad")
-	var soorten := {
+	return {
 		"loof1": ["loof", 3, schors, shader("blad", {"blad": t, "kleur_a": Color(0.22, 0.36, 0.11), "kleur_b": Color(0.41, 0.51, 0.16)})],
 		"loof2": ["loof", 11, schors, shader("blad", {"blad": t, "kleur_a": Color(0.29, 0.41, 0.13), "kleur_b": Color(0.54, 0.54, 0.16)})],
 		"berk": ["berk", 5, berkschors, shader("blad", {"blad": t, "kleur_a": Color(0.41, 0.51, 0.16), "kleur_b": Color(0.69, 0.64, 0.21), "wind": 0.16})],
@@ -344,6 +339,15 @@ func bomen() -> void:
 		"den": ["den", 9, schors, shader("blad", {"blad": plaatje("naald"), "kleur_a": Color(0.11, 0.20, 0.11), "kleur_b": Color(0.20, 0.29, 0.14), "wind": 0.05, "doorlicht": 0.15})],
 		"struik": ["struik", 4, schors, shader("blad", {"blad": t, "kleur_a": Color(0.24, 0.35, 0.11), "kleur_b": Color(0.49, 0.48, 0.19), "wind": 0.05})],
 	}
+
+
+func bomen() -> void:
+	var schors := StandardMaterial3D.new()
+	schors.albedo_color = Color(0.31, 0.25, 0.20)
+	schors.roughness = 1.0
+	var berkschors := schors.duplicate()
+	berkschors.albedo_color = Color(0.60, 0.58, 0.54)
+	var soorten := boomsoorten(schors, berkschors)
 	var waar := {}
 	for s in soorten:
 		waar[s] = []
@@ -461,7 +465,7 @@ func vakken(naam: String, mesh: Mesh, ts: Array, van: float, tot: float, schaduw
 
 # ---------- gras, hek en kabelgoot langs de baan ----------
 
-func gras_en_hek() -> void:
+static func graslapjes(rng := RandomNumberGenerator.new()) -> Array:
 	# een paar lapjes van 50 m die steeds terugkomen: veel gras, weinig geheugen
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -490,9 +494,12 @@ func gras_en_hek() -> void:
 			var s := rng.randf_range(0.4, 0.95) * (0.7 + 0.02 * y)
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s * rng.randf_range(0.8, 1.3), s)), Vector3(rng.randf_range(0, 50), 0, y)))
 		lapjes.append(mm)
-	gras_hsl(lapjes)
+	return lapjes
+
+
+static func hek_mesh() -> ArrayMesh:
 	# hek: palen om de 3 m en drie draden, 48 m per stuk
-	st = SurfaceTool.new()
+	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 16:
 		blok(st, Vector3(i * 3.0, 0.62, 0), Vector3(0.09, 1.3, 0.09))
@@ -503,7 +510,27 @@ func gras_en_hek() -> void:
 	hout.albedo_color = Color(0.36, 0.32, 0.27)
 	hout.roughness = 1.0
 	hek.surface_set_material(0, hout)
+	return hek
 
+
+static func goot_mesh() -> ArrayMesh:
+	# kabelgoot naast het spoor
+	var goot := StandardMaterial3D.new()
+	goot.albedo_color = Color(0.50, 0.49, 0.46)
+	goot.roughness = 0.95
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 50:
+		blok(st, Vector3(i + 0.5, 0.0, 0), Vector3(0.985, 0.16, 0.34))
+	var deksels := st.commit()
+	deksels.surface_set_material(0, goot)
+	return deksels
+
+
+func gras_en_hek() -> void:
+	var lapjes := graslapjes(rng)
+	gras_hsl(lapjes)
+	var hek := hek_mesh()
 	var x := maxf(s0 + 220.0, -1500.0)
 	while x < L + 850.0:
 		for kant in [-1.0, 1.0]:
@@ -532,16 +559,7 @@ func gras_en_hek() -> void:
 			h.visibility_range_end = 420.0
 			ouder.add_child(h)
 		x += 48.0
-	# kabelgoot naast het spoor
-	var goot := StandardMaterial3D.new()
-	goot.albedo_color = Color(0.50, 0.49, 0.46)
-	goot.roughness = 0.95
-	st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 50:
-		blok(st, Vector3(i + 0.5, 0.0, 0), Vector3(0.985, 0.16, 0.34))
-	var deksels := st.commit()
-	deksels.surface_set_material(0, goot)
+	var deksels := goot_mesh()
 	x = maxf(s0 + 700.0, -1500.0)
 	while x < L - 600.0:
 		var g := MeshInstance3D.new()
@@ -553,8 +571,7 @@ func gras_en_hek() -> void:
 		x += 50.0
 
 
-## HSL: gras tegen de taluds op en een hoog hek bovenaan. De lapjes worden schuin gezet, zodat ze het talud volgen.
-func gras_hsl(lapjes: Array) -> void:
+static func hek_hsl_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 10:
@@ -567,6 +584,12 @@ func gras_hsl(lapjes: Array) -> void:
 	zink.metallic = 0.5
 	zink.roughness = 0.5
 	hek.surface_set_material(0, zink)
+	return hek
+
+
+## HSL: gras tegen de taluds op en een hoog hek bovenaan. De lapjes worden schuin gezet, zodat ze het talud volgen.
+func gras_hsl(lapjes: Array) -> void:
+	var hek := hek_hsl_mesh()
 	if hsl_tot <= hsl_van:
 		return
 	var x := maxf(maxf(s0 + 220.0, hsl_van), -1500.0)

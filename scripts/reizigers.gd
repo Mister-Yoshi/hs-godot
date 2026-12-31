@@ -281,8 +281,10 @@ func _process(dt: float) -> void:
 	if Engine.is_editor_hint() or lopers.is_empty():
 		return
 	var cam := get_viewport().get_camera_3d()
-	if cam and (cam.global_position.x < _x.x - BEREIK or cam.global_position.x > _x.y + BEREIK):
-		return
+	if cam:
+		var cx := to_local(cam.global_position).x
+		if cx < _x.x - BEREIK or cx > _x.y + BEREIK:
+			return
 	stap(minf(dt, 0.05), wereld.speler)
 
 

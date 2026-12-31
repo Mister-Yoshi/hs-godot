@@ -29,7 +29,11 @@ export function dmiCab(html) {
   const ctx = {}; vm.createContext(ctx); vm.runInContext("var CAB=" + a[1] + ";var cabFor=" + b[1] + ";", ctx, { filename: "HS_DMI.html (CAB, cabFor)" });
   /* lengte van het spanningsloze stuk na een spanningsgrens: ook uit de DMI */
   const c = /tc=\{to:\+n\.e,d:[^}]*?,l:(\d+),/.exec(html); if (!c) throw new Error("lengte van het spanningsloze stuk niet gevonden in HS_DMI.html");
-  return { CAB: ctx.CAB, cabFor: (s) => ctx.CAB[ctx.cabFor(s)], spanningsloos: +c[1] };
+  /* vaste regel van de DMI (hslZones): zoveel meter van een station ligt de grens tussen HTC/3 kV en de HSL (HCTS/25 kV), en zo hard mag je daar */
+  const z = /const HSLZ=(\d+),HTCV=(\d+);/.exec(html); if (!z) throw new Error("HSLZ en HTCV niet gevonden in HS_DMI.html");
+  const f = /function hslZones\(segs,stops\)\{[\s\S]*?return o\}\n/.exec(html); if (!f) throw new Error("hslZones niet gevonden in HS_DMI.html"); /* de regel zelf komt ook uit de DMI */
+  vm.runInContext(z[0].replace("const", "var") + f[0], ctx, { filename: "HS_DMI.html (hslZones)" });
+  return { hslz: +z[1], htcv: +z[2], hslZones: (segs, stops) => JSON.parse(JSON.stringify(ctx.hslZones(segs, stops))), CAB: ctx.CAB, cabFor: (s) => ctx.CAB[ctx.cabFor(s)], spanningsloos: +c[1] };
 }
 export const MAIN = [0, -4.5];
 export function yard(n) { n = Math.max(1, n | 0); const y = [0]; for (let i = 1; i < n; i++) y.push(y[i - 1] - (i % 2 ? 12.6 : 4.6)); const c = (y[0] + y[n - 1]) / 2; return y.map((v) => v - c - 2.25); }
@@ -56,9 +60,10 @@ export function build(H, van, naar, DMI) {
   const r = H.routeFor ? H.routeFor(f.l, a.id, b.id) : H.route(a.id, b.id), P = r ? r.path : [a.id, b.id], segs = []; let pos = 0;
   for (let j = 1; j < P.length; j++) { const g = N.sp.find((x) => H.segKey(x.a, x.b) === H.segKey(P[j - 1], P[j])), len = H.km(H.st(P[j - 1]), H.st(P[j])) * 1000, hsl = g && g.t === "hsl";
     segs.push({ a: r2(pos), b: r2(pos + len), v: g ? (+g.v || (hsl ? 300 : 160)) : 160, e: g ? (g.e || (hsl ? "25" : "3")) : "3", p: g ? (g.p || (hsl ? "hcts" : "htc")) : "htc", hsl: !!hsl }); pos += len; }
+  const halten = segs.map((g, i) => [g.a, P[i]]); halten.push([pos, P[P.length - 1]]); segs.splice(0, segs.length, ...DMI.hslZones(segs, [{ pos: 0 }, { pos: segs[segs.length - 1].b }]).map((g) => Object.assign(g, { a: r2(g.a), b: r2(g.b), hsl: !!g.hsl })));
   const L = pos; if (segs[0].hsl) SA.wv = 160; if (segs[segs.length - 1].hsl) SB.wv = 160;
   /* spoorstuk na het eindstation (voor de systeemgrens) */
-  let next = null; { const ids = f.l.stops.map((s) => s.s), k = f.dir === 1 ? f.ib + 1 : f.ib - 1; if (ids[k]) { const g = N.sp.find((x) => H.segKey(x.a, x.b) === H.segKey(b.id, ids[k])); if (g) { const hsl = g.t === "hsl"; next = { naar: H.st(ids[k]).n, v: +g.v || (hsl ? 300 : 160), e: g.e || (hsl ? "25" : "3"), p: g.p || (hsl ? "hcts" : "htc"), hsl }; } } }
+  let next = null; { const ids = f.l.stops.map((s) => s.s), k = f.dir === 1 ? f.ib + 1 : f.ib - 1; if (ids[k]) { const g = N.sp.find((x) => H.segKey(x.a, x.b) === H.segKey(b.id, ids[k])); if (g) { const hsl = g.t === "hsl"; next = hsl ? { naar: H.st(ids[k]).n, v: DMI.htcv, e: "3", p: "htc", hsl: false } : { naar: H.st(ids[k]).n, v: +g.v || 160, e: g.e || "3", p: g.p || "htc", hsl }; } } }
   /* wisselstraten en snelheid over afbuigende wissels */
   const ya = yard(SA.n)[Math.min(SA.n, SA.sp) - 1], yb = yard(SB.n)[Math.min(SB.n, SB.sp) - 1];
   const TA = { x0: 40, y: ya, len: throatLen(ya) }, TB = { y: yb, len: throatLen(yb) }; TA.x1 = TA.x0 + TA.len; TB.x1 = L - 300; TB.x0 = TB.x1 - TB.len;
@@ -98,7 +103,7 @@ export function build(H, van, naar, DMI) {
      (aankondiging, stroomafnemer neer, en na het spanningsloze stuk weer op) */
   const grenzen = [], KV = (e) => (e === "25" || e === "3" ? e + " kV" : "");
   for (let i = 1; i < segs.length; i++) { const o = segs[i - 1], n = segs[i], x = n.a; if (o.p === n.p && o.e === n.e) continue;
-    grenzen.push({ x, bij: (H.st(P[i]) || {}).n || "", van: { p: o.p, e: o.e }, naar: { p: n.p, e: n.e } });
+    grenzen.push({ x, bij: (H.st(halten.reduce((b, q) => (Math.abs(q[0] - x) < Math.abs(b[0] - x) ? q : b))[1]) || {}).n || "", van: { p: o.p, e: o.e }, naar: { p: n.p, e: n.e } });
     if (o.p !== n.p) { borden.push({ soort: "systeemgrens", x, y: r2(latY(x) + 2.3), boven: n.p === "hcts" ? "CAB" : "HTC", onder: o.p === "hcts" ? "CAB" : "HTC", onderDoorgestreept: true });
       [[x - 500, "BG 1", "aankondiging"], [x, "BG 2", "wissel"]].forEach(([q, g, w]) => [0, 3].forEach((d) => balises.push({ groep: g, rol: w, x: r2(q + d), y: r2(latY(q + d)) })));
       if (o.p === "htc") { const s = seinen.filter((z) => z.soort === "blok" && z.x < x - 100).pop(); if (s) { s.cijfer = "BD"; s.bd = true; } } } /* BD: einde van het HTC-gebied */
@@ -111,6 +116,30 @@ export function build(H, van, naar, DMI) {
     lengte: r2(L), van: SA, naar: SB, spoorstukken: S2, daarna: next, wisselstraten: { vertrek: TA, aankomst: TB },
     rijdraadHoogte: 5.65, sporen, perrons: PA.concat(PB), portalen, seinen, borden, balises, grenzen, spanningsloos: DMI.spanningsloos,
     dmi: { url: "https://mister-yoshi.github.io/HS_DMI.html?hs3d=1", start: { hs3d: "start", line: f.l.id, dir: f.dir, from: SA.id, to: SB.id, train: "nimbus", lim } } };
+}
+
+/* ---- bochten, voor een heel gewest (tools/gewest.mjs) ----
+   Bochten: HS Net kent alleen rechte lijnen op de kaart. De bochten zijn dus verzonnen (vast "toeval"), maar gemeten LANGS het spoor:
+   elk baanvak blijft precies zo lang als in HS Net, en onderweg draait de baan van de ene richting op de kaart naar de volgende.
+   Stations liggen recht (1,3 km aan weerszijden). */
+const RECHT = 1300;
+export function bochten(stukken, zaad = 151) { /* stukken: [{ x0, x1, hoek (rad, richting op de kaart), hsl }] → bogen [{ a, b, k (1/straal, + = linksom), o (overgangsboog) }] */
+  const rnd = () => { zaad = (zaad * 1103515245 + 12345) % 2147483648; return zaad / 2147483648; };
+  const norm = (h) => { while (h > Math.PI) h -= 2 * Math.PI; while (h < -Math.PI) h += 2 * Math.PI; return h; }, uit = [];
+  let h = stukken[0].hoek; const doel = stukken.map((s, i) => (i + 1 < stukken.length ? s.hoek + norm(stukken[i + 1].hoek - s.hoek) / 2 : s.hoek));
+  stukken.forEach((s, i) => {
+    const Rmin = s.hsl ? 9000 : 1900, Rmax = s.hsl ? 16000 : 4200, o = s.hsl ? 420 : 180, a = s.x0 + (s.r0 || RECHT), b = s.x1 - (s.r1 || RECHT);
+    /* één boog die dh draait, ergens tussen x en tot; geeft het eind terug */
+    const boog = (x, dh, R) => { const L = Math.max(o * 2.2, Math.abs(dh) * R + o), k = dh / (L - o); uit.push({ a: r2(x), b: r2(x + L), k: Math.round(k * 1e9) / 1e9, o }); h += dh; return x + L; };
+    const eind = doel[i], lang = (dh, R) => Math.max(o * 2.2, Math.abs(dh) * R + o); let x = a;
+    for (;;) { x += 300 + rnd() * (s.hsl ? 5000 : 2600); const R = Rmin + rnd() * (Rmax - Rmin), rest = norm(eind - h);
+      /* slingeren rond de kaartrichting, maar op tijd terug naar de richting van het volgende station */
+      const w = norm(s.hoek + (rnd() - 0.5) * 0.9 - h), nodig = lang(norm(eind - (h + w)), Rmin * 1.15) + 1200;
+      if (x + lang(w, R) + nodig < b) { if (Math.abs(w) > 0.03) x = boog(x, w, R); continue; }
+      if (Math.abs(rest) < 0.0005) break; const R1 = Math.max(Rmin, Math.min(Rmax, (b - x - o - 50) / Math.abs(rest)));
+      x = Math.min(x, b - lang(rest, R1)); const vorige = uit.length ? uit[uit.length - 1].b : a; boog(Math.max(x, vorige, a), rest, R1); break; }
+  });
+  return uit;
 }
 
 /* ---- opdrachtregel ---- */

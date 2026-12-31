@@ -47,7 +47,14 @@ func _ready() -> void:
 	los["wissel"].max_polyphony = 6
 	los["wissel"].bus = "Trein"
 	# waar de trein over wissels rijdt: begin, midden en eind van zijn wisselstraten
-	var j = JSON.parse_string(FileAccess.get_file_as_string(rijden.route_bestand))
+	_lees_wissels()
+
+
+var _rit := 0
+func _lees_wissels() -> void:
+	_wissels.clear()
+	_rit = rijden.rit_nr
+	var j = rijden.rit if rijden.rit else JSON.parse_string(FileAccess.get_file_as_string(rijden.route_bestand))
 	for s in j["sporen"]:
 		if s["soort"] == "wissel" and String(s["id"]).begins_with("trein"):
 			var a: float = s["pts"][0][0]
@@ -102,6 +109,9 @@ func _process(dt: float) -> void:
 		lus[n].volume_db = volume_db + linear_to_db(maxf(sterkte[n], 0.0001))
 		lus[n].pitch_scale = lerpf(lus[n].pitch_scale, maxf(0.1, m[n][1]), minf(1.0, dt * 6.0))
 
+	if rijden.rit_nr != _rit:
+		_lees_wissels()
+		_pos = rijden.pos
 	# hendel: tik, en lucht als de rem loskomt of als de noodrem valt
 	if rijden.hendel != _hendel:
 		speel("tik", -14.0)
@@ -112,9 +122,8 @@ func _process(dt: float) -> void:
 	if rijden.fase != _fase:
 		if rijden.fase == rijden.Fase.DEUREN:
 			speel("deur_dicht", -9.0)
-		elif rijden.fase == rijden.Fase.AANGEKOMEN:
+		elif rijden.fase == rijden.Fase.AANGEKOMEN or rijden.fase == rijden.Fase.INSTAPPEN and _fase == rijden.Fase.RIJDEN:
 			speel("lucht", -10.0, 0.9)
-			get_tree().create_timer(0.8).timeout.connect(func(): speel("deur_open", -8.0))
 		_fase = rijden.fase
 	# wissels: elk draaistel tikt over de punten
 	if rijden.pos > _pos and rijden.pos - _pos < 60.0 and rijden.v > 2.0:

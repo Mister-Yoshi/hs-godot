@@ -7,6 +7,11 @@ extends Node3D
 @export var info: Label
 @export var plek := "Rutledge Centraal · spoor 8 · ochtend 07:42"
 
+## Alleen bij een lange rit: de perroncamera gaat mee naar waar de trein is.
+@export var route: Node3D
+@export var rijden: Node
+
+var _buiten := Vector3.ZERO  # plek van de perroncamera langs de route: x, y links, z hoog
 var actief := true          # uit als je te voet bent (scripts/lopen.gd)
 var _yaw := 0.0
 var _pitch := 0.0
@@ -23,13 +28,34 @@ func _ready() -> void:
 func _zet(c: Camera3D) -> void:
 	if not c:
 		return
+	if c == perron and route and route.stroom:
+		_plaats_buiten()
 	c.make_current()
 	_yaw = 0.0
 	_pitch = 0.0
 	c.basis = _basis[c]
 	if info:
 		var waar := "op de bok" if c == bok else "op het perron"
-		info.text = "%s · je kijkt %s\nC = andere camera · rechtermuisknop = rondkijken · muiswiel = zoomen · H = hoorn · P = stroomafnemer · G = geluid · O = deuren · K = koppeling · E = opstaan · V = DMI in dashboard of los" % [plek, waar]
+		info.text = "%s · je kijkt %s\nC = andere camera · rechtermuisknop = rondkijken · muiswiel = zoomen\nH = hoorn · P = stroomafnemer · G = geluid · O = deuren · K = koppeling · U = tweede stel · Z = dagdeel · E = opstaan · V = DMI in dashboard of los%s" % [plek, waar, " · J = spring naar de volgende halte" if route and route.stroom else ""]
+
+
+## Bij een station op het perron naast de kop van de trein, onderweg naast de baan een stuk verderop.
+func _plaats_buiten() -> void:
+	var x: float = rijden.pos
+	for h in rijden.haltes:
+		if absf(x - h["x"]) < 400.0:
+			var y: float = rijden.spoor_y(h["x"])
+			_buiten = Vector3(h["x"] + 32.0, y + (3.0 if h["id"] == "tc" else (4.15 if int(h["sp"]) % 2 == 0 else -4.15)), 2.35)
+			return
+	var vooruit: float = x + clampf(rijden.v * 1.4, 60.0, 500.0)
+	_buiten = Vector3(vooruit, rijden.spoor_y(vooruit) + 9.0, 2.6)
+
+
+func _process(_dt: float) -> void:
+	if not route or not route.stroom or get_viewport().get_camera_3d() != perron:
+		return
+	var t: Transform3D = route.punt(_buiten.x, _buiten.y, _buiten.z)
+	perron.global_transform = Transform3D(t.basis * _basis[perron] * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch), t.origin)
 
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -8,6 +8,7 @@ const RAIL := 0.16               # hoogte van de spoorstaaf in de wereld
 const TREDEN := [[1.665, 1.0], [1.87, 0.745]]      # tot deze afstand uit het midden, hoogte
 const WAND := 1.371              # binnenwand op knophoogte
 const R := 0.2                   # ruimte om je heen, binnen
+const STEL := 202.0              # treinlengte waarmee stations en DMI rekenen (de neus van rijtuig 8 steekt 10 cm verder uit)
 const OPEN_SEC := 15.0           # na zoveel seconden gaat een deur vanzelf dicht
 const DICHT_SEC := 2.2           # de DMI wacht 2,5 s op de deuren
 
@@ -29,10 +30,20 @@ var _pan: Animation
 var _pan_sporen: Array = []
 var _pan_stand := -1.0
 var _geluid := {}
+var neus := 0.0                  # plek van de voorkant langs de route
+var voor := 1                    # welk rijtuig voorop rijdt: 1, of 8 na kopmaken
+var bezet := 1                   # in welke cabine de machinist zit
+var _bokplek: Node3D             # hangt in de bezette cabine, de camera zit eraan vast
+var _groep := {}                 # per rijtuig: knopen, treden en lampen die met dat rijtuig meedraaien
+var _wagen := {}                 # per rijtuig: verschil met een kaarsrechte trein (Transform3D)
+var _bak := {}                   # per rijtuig: [knoop, beginstand]
+var _stel: Array = []            # draaistellen en balgen: [knoop, beginstand, scharnier 0..8]
+var _nimbus := Transform3D.IDENTITY
 
 
 func _ready() -> void:
 	maten = JSON.parse_string(FileAccess.get_file_as_string("res://modellen/nimbus.json"))
+	_rijtuigen()
 	var ap: AnimationPlayer = find_children("*", "AnimationPlayer", true, false)[0]
 	ap.active = false
 	var basis_: Node = ap.get_node(ap.root_node)
@@ -82,6 +93,7 @@ func _ready() -> void:
 	_pan = ap.get_animation("Stroomafnemer_op")
 	for i in _pan.get_track_count():
 		_pan_sporen.append([basis_.get_node(NodePath(_pan.track_get_path(i).get_concatenated_names())), i, _pan.track_get_type(i)])
+	_meet_pan()
 	stroomafnemers(0.0)
 	for n in ["poort_deur", "poort_goed", "poort_fout", "deur_piep", "deur_knop", "koppeling"]:
 		var a := AudioStreamPlayer3D.new()
@@ -102,15 +114,103 @@ static func rijtuig_maat(r: Dictionary, m: float, d: float) -> Vector2:
 	return Vector2(r["lengte"] - c, -d) if r["gedraaid"] else Vector2(c, d)
 
 
-## Routematen (x, y, z) naar treinmaten (m, d, h) en terug.
+## Routematen (x, y, z) naar treinmaten (m, d, h) en terug: langs het spoor gemeten, dus ook in een bocht of wissel.
 func lokaal(plek: Vector3) -> Vector3:
-	var q := to_local(Vector3(plek.x, plek.z, -plek.y))
-	return Vector3(-q.x, q.z, q.y)
+	var m := neus - plek.x
+	var d: float = rijden.spoor_y(plek.x + rijden.bouw_van) - plek.y
+	return Vector3(m, d, plek.z - RAIL) if voor == 1 else Vector3(STEL - m, -d, plek.z - RAIL)
 
 
 func wereldplek(m: float, d: float, h: float) -> Vector3:
-	var g := to_global(Vector3(-m, h, d))
-	return Vector3(g.x, -g.z, g.y)
+	if voor == 8:                # achterstevoren: treinmaten tellen altijd vanaf rijtuig 1
+		m = STEL - m
+		d = -d
+	return Vector3(neus - m, rijden.spoor_y(neus - m + rijden.bouw_van) - d, h + RAIL)
+
+
+# ---------- de trein in de bocht: elk rijtuig hangt tussen zijn twee draaistellen ----------
+
+func _rijtuigen() -> void:
+	var k: Node3D = find_child("Rijtuig_1", true, false).get_parent()
+	var q: Node = k
+	while q != self:
+		_nimbus = q.transform * _nimbus
+		q = q.get_parent()
+	for r in maten["rijtuigen"]:
+		var n := k.get_node("Rijtuig_%d" % r["nr"])
+		_bak[int(r["nr"])] = [n, n.transform]
+		var g := Node3D.new()
+		g.name = "Mee_%d" % r["nr"]
+		add_child(g)
+		_groep[int(r["nr"])] = g
+		_wagen[int(r["nr"])] = Transform3D.IDENTITY
+	for i in 9:
+		var n := k.get_node("Draaistel_%d" % (i + 1))
+		_stel.append([n, n.transform, i])
+		if i < 7:
+			n = k.get_node("Balg_%d" % (i + 1))
+			_stel.append([n, n.transform, i + 1])
+
+
+## Scharnierpunten: de draaistellen, meters achter de neus. Rijtuig i hangt tussen i − 1 en i.
+const SCHARNIER: Array[float] = [7.0, 26.95, 51.65, 76.35, 101.05, 125.75, 150.45, 175.15, 195.0]
+
+
+## De trein neerzetten met de neus op x (langs de route).
+func zet(x: float) -> void:
+	neus = x
+	var p: Array[Vector3] = []
+	for i in 9:
+		var s: float = x - (SCHARNIER[i] if voor == 1 else STEL - SCHARNIER[i])
+		p.append(route.punt(s, rijden.spoor_y(s + rijden.bouw_van), RAIL).origin)
+	var stand := []
+	for i in 8:
+		var as_ := (p[i] - p[i + 1]).normalized()
+		var b := Basis(as_, Vector3.UP, as_.cross(Vector3.UP).normalized())
+		stand.append(Transform3D(b, p[i] + as_ * SCHARNIER[i]))
+	transform = stand[0]
+	var terug: Transform3D = stand[0].affine_inverse()
+	var naar := _nimbus.affine_inverse()
+	for i in 8:
+		var d: Transform3D = terug * stand[i] if i > 0 else Transform3D.IDENTITY
+		_wagen[i + 1] = d
+		_groep[i + 1].transform = d
+		_bak[i + 1][0].transform = naar * d * _nimbus * _bak[i + 1][1]
+	if _tweede:
+		_zet_tweede()
+	if _bokplek:
+		_bokplek.transform = Transform3D.IDENTITY if bezet == 1 else _wagen[8] * Transform3D(Basis(Vector3.UP, PI), Vector3(-maten["lengte"], 0, 0))
+	for q in _stel:
+		var i: int = q[2]
+		var a: Transform3D = _wagen[maxi(1, i)]
+		var b: Transform3D = _wagen[mini(8, i + 1)]
+		var plek := Vector3(-SCHARNIER[i], 0, 0)
+		var m := Transform3D(Basis(Quaternion(a.basis.orthonormalized()).slerp(Quaternion(b.basis.orthonormalized()), 0.5)), a * plek)
+		q[0].transform = naar * m * Transform3D(Basis.IDENTITY, -plek) * _nimbus * q[1]
+
+
+## In de andere cabine gaan zitten: de camera van de bok verhuist mee.
+func neem_plaats(nr: int, bok: Camera3D) -> void:
+	bezet = nr
+	if not _bokplek:
+		_bokplek = Node3D.new()
+		_bokplek.name = "Bokplek"
+		add_child(_bokplek)
+		bok.reparent(_bokplek, false)
+	zet(neus)
+
+
+func _rijtuig_bij(m: float) -> int:
+	for i in range(1, 8):
+		if m < SCHARNIER[i]:
+			return i
+	return 8
+
+
+## Treinmaten naar de wereld, op het echte (gedraaide) rijtuig. De richting is die van het rijtuig.
+func beeld(m: float, d: float, h: float) -> Transform3D:
+	var t: Transform3D = transform * _wagen[_rijtuig_bij(m)]
+	return Transform3D(t.basis, t * Vector3(-m, h, d))
 
 
 ## Waar je binnen mag lopen, naar de indeling in hs-nimbus-binnen.js (addBinnen, schot, bistro).
@@ -174,7 +274,7 @@ func _licht(r: Dictionary) -> void:
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = 34.0
 		l.distance_fade_length = 12.0
-		add_child(l)
+		_groep[int(r["nr"])].add_child(l)
 
 
 ## Uitschuifbare treden: de vloer ligt 76 cm boven het perron.
@@ -201,7 +301,7 @@ func _trede(d: Dictionary) -> Node3D:
 			mi.position = Vector3(0, q[2], signf(v.y) * q[1])
 			h.add_child(mi)
 		binnen = t[0]
-	add_child(h)
+	_groep[int(d["r"]["nr"])].add_child(h)
 	return h
 
 
@@ -224,11 +324,11 @@ func _knoppen(d: Dictionary) -> void:
 	var buiten := Node3D.new()
 	var bak := trein_maat(d["r"], d["c"] + (-1.13 if d["c"] > 10.0 else 1.13), d["e"])
 	buiten.position = Vector3(-bak.x, 1.56, s * 1.452)
-	add_child(buiten)
+	_groep[int(d["r"]["nr"])].add_child(buiten)
 	_knop(buiten, s, d)
 	var binnen_ := Node3D.new()
 	binnen_.position = Vector3(-naast.x, 2.36, s * WAND)
-	add_child(binnen_)
+	_groep[int(d["r"]["nr"])].add_child(binnen_)
 	_knop(binnen_, -s, d)
 
 
@@ -304,7 +404,7 @@ func deuren_open() -> int:
 
 ## Koppeling van kopwagen nr (1 = voor, 8 = achter): boegdeuren open en koppeling uit, of weer in. Alleen bij stilstand.
 func koppel(nr: int) -> String:
-	if rijden.v > 0.5 or rijden.fase in [rijden.Fase.RIJDEN, rijden.Fase.DEUREN] and nr == 1 and not rijden.te_voet:
+	if rijden.v > 0.5 or rijden.fase in [rijden.Fase.RIJDEN, rijden.Fase.DEUREN] and nr == bezet and not rijden.te_voet:
 		return "nee"
 	kop[nr]["wil"] = not kop[nr]["wil"]
 	_klink("koppeling", Vector2(0.0 if nr == 1 else maten["lengte"], 0.0))
@@ -339,6 +439,7 @@ func perron(d: Dictionary) -> bool:
 
 ## stand 0..1 van de stroomafnemers, uit de animatie van de site.
 func stroomafnemers(a: float) -> void:
+	a *= _pan_hoogst
 	if absf(a - _pan_stand) < 0.002:
 		return
 	_pan_stand = a
@@ -347,6 +448,74 @@ func stroomafnemers(a: float) -> void:
 			s[0].position = _pan.position_track_interpolate(s[1], a * _pan.length)
 		elif s[2] == Animation.TYPE_ROTATION_3D:
 			s[0].quaternion = _pan.rotation_track_interpolate(s[1], a * _pan.length)
+
+
+## Hoe ver mag de stroomafnemer omhoog? Tot het sleepstuk de rijdraad raakt (hij ging er eerst 14 cm doorheen).
+var _pan_hoogst := 1.0
+const RIJDRAAD := 5.65
+func _meet_pan() -> void:
+	var stukken := find_children("*Sleepstuk*", "MeshInstance3D", true, false)
+	var top := func(a: float) -> float:
+		_pan_stand = -1.0
+		_pan_hoogst = 1.0
+		stroomafnemers(a)
+		var h := -INF
+		for mi: MeshInstance3D in stukken:
+			var t := mi.transform
+			var q: Node = mi.get_parent()
+			while q != self:
+				if q is Node3D:
+					t = q.transform * t
+				q = q.get_parent()
+			h = maxf(h, (t * mi.get_aabb()).end.y + RAIL)
+		return h
+	var lo := 0.0
+	var hi := 1.0
+	if stukken.is_empty() or top.call(1.0) < RIJDRAAD - 0.008:
+		_pan_hoogst = 1.0
+		return
+	for i in 14:
+		var m := (lo + hi) * 0.5
+		if top.call(m) > RIJDRAAD - 0.008:
+			hi = m
+		else:
+			lo = m
+	_pan_stand = -1.0
+	_pan_hoogst = lo
+
+
+## Twee stellen: achter dit stel hangt een tweede Nimbus (het lichte model van de andere treinen, dicht en zonder interieur).
+var _tweede: Node3D
+var _tweede_bak: Array = []
+func tweede_stel(aan: bool) -> void:
+	if not aan:
+		if _tweede:
+			_tweede.queue_free()
+			_tweede = null
+		return
+	if _tweede:
+		return
+	var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://modellen/verkeer/maten.json"))["nimbus"]
+	_tweede = load("res://modellen/verkeer/%s.glb" % m["bestand"]).instantiate()
+	_tweede.name = "Tweede_stel"
+	preload("res://scripts/verkeer.gd")._lichter(_tweede)
+	_tweede.top_level = true
+	add_child(_tweede)
+	_tweede_bak.clear()
+	for i in m["bakken"].size():
+		_tweede_bak.append([_tweede.find_child("Bak_%d" % (i + 1), true, false), m["bakken"][i][0], m["bakken"][i][1]])
+	zet(neus)
+
+
+func _zet_tweede() -> void:
+	_tweede.global_transform = Transform3D.IDENTITY
+	for b in _tweede_bak:
+		var xa: float = neus - STEL - 0.7 - b[1]
+		var xb: float = xa - b[2]
+		var a: Vector3 = route.punt(xa, rijden.spoor_y(xa + rijden.bouw_van), RAIL).origin
+		var c: Vector3 = route.punt(xb, rijden.spoor_y(xb + rijden.bouw_van), RAIL).origin
+		var r := (c - a).normalized()
+		b[0].transform = Transform3D(Basis(r, Vector3.UP, r.cross(Vector3.UP).normalized()), a)
 
 
 func _stand(d: Dictionary) -> void:
@@ -434,7 +603,7 @@ func _klink(n: String, v: Vector2) -> void:
 	# alleen wat je kunt horen: 28 deuren tegelijk is één geluid genoeg
 	if _geluid.has(n) and (not _geluid[n].playing or _geluid[n].get_playback_position() > 0.1):
 		if absf(speler.x) > 1e5 or absf(speler.x - v.x) < 12.0:
-			_geluid[n].position = Vector3(-v.x, 1.8, v.y)
+			_geluid[n].position = _wagen[_rijtuig_bij(v.x)] * Vector3(-v.x, 1.8, v.y)
 			_geluid[n].play()
 
 
@@ -457,6 +626,10 @@ func _doorgang(m: float, d: float) -> Variant:
 
 ## Kan je hier niet staan? q = (m, d, h) van je voeten.
 func vast(q: Vector3) -> bool:
+	if _tweede:                  # het stel erachter zit dicht
+		var achter: float = q.x - STEL if voor == 1 else -q.x
+		if achter > 0.3 and achter < STEL + 1.0 and q.z < 3.45 and absf(q.y) < 1.87:
+			return true
 	if q.z > 3.45 or q.x < -0.35 or q.x > maten["lengte"] + 0.35 or absf(q.y) > 1.87:      # tot de perronrand, anders val je in de spleet
 		return false
 	if _doorgang(q.x, q.y) != null:

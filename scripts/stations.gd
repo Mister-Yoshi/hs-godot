@@ -24,26 +24,30 @@ var _m := {}
 var _tex := {}
 
 
-func bouw(naar: Node3D, R: Dictionary, bouw_van: float) -> void:
+func bouw(naar: Node3D, R: Dictionary, _bouw_van: float) -> void:
 	ouder = naar
 	for kant in ["van", "naar"]:
-		var s: Dictionary = R[kant]
-		var ps: Array = R["perrons"].filter(func(o): return o["station"] == s["naam"])
-		if ps.is_empty():
-			continue
-		hal_ = {}
-		wereld.zitplekken = []
-		if s["kop"] and s["n"] >= 8:
-			kopstation(s, ps)
-		elif s["n"] >= 12:
-			luchthaven(s, ps)
-		else:
-			gewoon(s, ps)
-		if drukte > 0.0:
-			var rz := Reizigers.new()
-			ouder.add_child(rz)
-			rz.bouw(self, s, ps, hal_, wereld.zitplekken, drukte)
-			wereld.mensen.append(rz)
+		een(R[kant], R["perrons"])
+
+
+## Eén station (perrons van andere stations tellen niet mee).
+func een(s: Dictionary, perrons: Array) -> void:
+	var ps: Array = perrons.filter(func(o): return o["station"] == s["naam"])
+	if ps.is_empty():
+		return
+	hal_ = {}
+	wereld.zitplekken = []
+	if s["kop"] and s["n"] >= 8:
+		kopstation(s, ps)
+	elif s["n"] >= 12:
+		luchthaven(s, ps)
+	else:
+		gewoon(s, ps)
+	if drukte > 0.0:
+		var rz := Reizigers.new()
+		ouder.add_child(rz)
+		rz.bouw(self, s, ps, hal_, wereld.zitplekken, drukte)
+		wereld.mensen.append(rz)
 
 
 # ---------- hulpjes ----------
@@ -60,6 +64,7 @@ static func naambord(s: Dictionary, spoor: int) -> String:
 
 ## Verlichte losse letters op een gevel, met het HS-logo ervoor en de S van de S-treinen erachter. h = letterhoogte (em).
 ## Lokaal gelezen van links naar rechts; `kijk` = draaiing, plek = midden.
+## s["geen_s"]: zonder de S van de S-treinen.
 func gevelletters(s: Dictionary, plek: Vector3, h: float, kijk: float) -> void:
 	var t: String = s["naam"]
 	if tweetalig(s) and s["naamFr"] != s["naam"]:
@@ -79,7 +84,8 @@ func gevelletters(s: Dictionary, plek: Vector3, h: float, kijk: float) -> void:
 	var b := tm.get_aabb().size.x
 	var logo := h * 1.35
 	var ring := h * 0.95
-	var totaal := logo + 0.5 * h + b + 0.5 * h + ring
+	var met_s: bool = not s.get("geen_s", false)
+	var totaal := logo + 0.5 * h + b + (0.5 * h + ring if met_s else 0.0)
 	var x := -totaal * 0.5
 	var los_ := func(m: Mesh, mt: Material, q: Vector3) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
@@ -98,18 +104,19 @@ func gevelletters(s: Dictionary, plek: Vector3, h: float, kijk: float) -> void:
 	x += logo + 0.5 * h
 	los_.call(tm, licht, Vector3(x + b * 0.5, 0, 0))
 	x += b + 0.5 * h + ring * 0.5
-	var schijf := CylinderMesh.new()
-	schijf.top_radius = ring * 0.5
-	schijf.bottom_radius = ring * 0.5
-	schijf.height = 0.14
-	los_.call(schijf, licht, Vector3(x, 0, 0)).rotation_degrees.x = 90.0
-	var sm := TextMesh.new()
-	sm.font = tm.font
-	sm.text = "S"
-	sm.font_size = 64
-	sm.pixel_size = ring * 0.95 / 64.0
-	sm.depth = 0.05
-	los_.call(sm, mat("letterzwart", Color(0.01, 0.015, 0.03), 0.5), Vector3(x, 0, 0.08))
+	if met_s:
+		var schijf := CylinderMesh.new()
+		schijf.top_radius = ring * 0.5
+		schijf.bottom_radius = ring * 0.5
+		schijf.height = 0.14
+		los_.call(schijf, licht, Vector3(x, 0, 0)).rotation_degrees.x = 90.0
+		var sm := TextMesh.new()
+		sm.font = tm.font
+		sm.text = "S"
+		sm.font_size = 64
+		sm.pixel_size = ring * 0.95 / 64.0
+		sm.depth = 0.05
+		los_.call(sm, mat("letterzwart", Color(0.01, 0.015, 0.03), 0.5), Vector3(x, 0, 0.08))
 	# twee dunne rails waar de letters op staan
 	var st := nieuw()
 	for y in [-h * 0.18, h * 0.18]:
@@ -259,9 +266,17 @@ func klok(plek: Vector3, r: float, kijk: float) -> void:
 		Land.blok(st, plek + uit * voor + b * Vector3(0, (van + tot) * 0.5 * r, 0), Vector3(breed * r, (tot - van) * r, 0.004), b)
 	for i in 12:
 		streep.call(TAU * i / 12.0, 0.78, 0.94, 0.075 if i % 3 == 0 else 0.045, 0.016)
-	streep.call(TAU * (UUR + MINUUT / 60.0) / 12.0, -0.14, 0.56, 0.085, 0.022)
-	streep.call(TAU * MINUUT / 60.0, -0.16, 0.84, 0.06, 0.028)
-	zet("Wijzers", st, mat("wijzers", Color(0.03, 0.03, 0.04), 0.6), Vector3.ZERO, false)
+	var zwart_ := mat("wijzers", Color(0.03, 0.03, 0.04), 0.6)
+	zet("Uurstrepen", st, zwart_, Vector3.ZERO, false)
+	# de wijzers draaien mee met de klok van het spel (scripts/dag.gd)
+	for w in [[true, -0.14, 0.56, 0.085, 0.022, (UUR + MINUUT / 60.0) / 12.0], [false, -0.16, 0.84, 0.06, 0.028, MINUUT / 60.0]]:
+		st = nieuw()
+		Land.blok(st, Vector3(0, (w[1] + w[2]) * 0.5 * r, w[4]), Vector3(w[3] * r, (w[2] - w[1]) * r, 0.004))
+		var mi := zet("Wijzer", st, zwart_, plek, false)
+		mi.set_meta("as", as_)
+		mi.set_meta("uur", w[0])
+		mi.basis = as_ * Basis(Vector3.BACK, -TAU * w[5])
+		mi.add_to_group("wijzer")
 
 
 ## Raam met ronde boog, in het vlak x = 0; wijst naar beide kanten. b breed, h tot de top.
