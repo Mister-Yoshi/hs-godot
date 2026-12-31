@@ -191,6 +191,10 @@ func neem_stel(sp_: int) -> bool:
 	for pt in nw["spoor"]:
 		rijden.spoor.append(Vector2(pt[0], pt[1]))
 	R["spoor"] = nw["spoor"]
+	rijden.vanaf = float(h["x"]) - rijden.dmi_pos      # de nieuwe trein staat waar hij geparkeerd stond
+	rijden.pos = float(h["x"])
+	_stop = ""
+	rijden.zeg("Nimbus %02d op spoor %d. Stap in, en vraag met de GSM-R (T) een rijweg: het uitrijsein staat nog op rood" % [stel, sp])
 	rijden.zet_trein(rijden.pos)
 	_parkeer()
 	return true
@@ -424,7 +428,9 @@ func aangekomen(af: float) -> void:
 	# vaste ligging: rijd je vooruit door dit station (niet om), dan wijst de voorkant naar +1
 	kop1 = (-1 if h["om"] else 1) * (1 if trein.voor == 1 else -1)
 	var stop := "%s, spoor %d, %+.1f m van het stopbord.%s" % [h["naam"], sp, af, " Netjes gestopt!" if absf(af) <= 20.0 else ""]
-	_stop = stop + " "
+	if h["id"] == "tc":           # geen stopbord in het Technicentre
+		stop = "%s, spoor %d. Je staat vrij van de wissels." % [h["naam"], sp]
+	_stop = stop + " " if h["id"] != "tc" else ""
 	rijden.hendel = 0
 	rijden.stuur({"hs3d": "lv", "lv": 0.0})
 	if rijden.halte < rijden.haltes.size() - 1:

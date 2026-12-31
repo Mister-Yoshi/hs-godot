@@ -42,6 +42,8 @@ const TC_Y := [-18.0, -23.5, -31.0, -39.0, -46.0, -53.0, -60.0]
 const TC_WISSEL := 1000.0      # hier takt het uitrijspoor af
 const TC_N := 7.0              # helling 1 : 7
 const TC_EIND := 1860.0        # stootjukken, op een portaal
+const TC_UIT := 1430.0         # uitrijsein van elk spoor: hierachter sta je vrij van de wissels
+const TC_ROOD := 1850.0        # rood sein bij het stootjuk: tot hier mag je
 const TC_MIDDEN := 1645.0      # het midden van een geparkeerde trein
 const TC_LANG := 1746.0        # van stopplaats aan het perron tot stopplaats in het Technicentre
 
@@ -79,7 +81,8 @@ func _technicentre(uit: Dictionary, s: Dictionary) -> void:
 		var af := TC_WISSEL if i == TC_Y.size() - 1 else TC_WISSEL + TC_N * (MAIN[1] - y)      # hier verlaat hij het moederspoor
 		uit["sporen"].append({"id": "tc-%d" % (i + 1), "soort": "wissel", "kaal": true, "pts": lijst.call(y, af, TC_EIND)})
 		uit["sporen"].append({"id": "draad", "soort": "draad", "pts": lijst.call(y, floorf((af - 4.0) / 60.0) * 60.0, TC_EIND)})
-		uit["seinen"].append(_sein("T%d" % (i + 1), "spoor", plek.call(1536.0, 0.0)[0], plek.call(0.0, y + 2.2)[1], {"beeld": "r", "cijfer": ""}, {"halte": 100, "spoor": i + 1, "om": not om, "groen": D["cab"]["40"], "vrij": "zicht", "smal": true}))
+		uit["seinen"].append(_sein("T%d" % (i + 1), "spoor", plek.call(TC_UIT, 0.0)[0], plek.call(0.0, y + 2.2)[1], {"beeld": "r", "cijfer": ""}, {"halte": 100, "spoor": i + 1, "om": not om, "groen": D["cab"]["40"], "vrij": "zicht", "smal": true}))
+		uit["seinen"].append(_sein("S%d" % (i + 1), "spoor", plek.call(TC_ROOD, 0.0)[0], plek.call(0.0, y - 2.2)[1], {"beeld": "r", "cijfer": ""}, {"halte": 101, "spoor": i + 1, "om": om, "groen": D["cab"]["40"], "vrij": "stop", "smal": true}))
 	uit["extra"] = [{"tc": true, "id": "tc", "naam": st["tc"]["naam"], "x": s["x"], "om": om, "mid": plek.call(TC_MIDDEN - 101.0, 0.0)[0]}]
 
 
@@ -112,6 +115,9 @@ func rangeer(erin: bool, a: int, b: int) -> Dictionary:
 	R["spoor"] = pts
 	var tc: Dictionary = st["tc"].duplicate()
 	tc.merge({"x": X + TC_LANG if erin else X - TC_LANG, "om": s["om"], "sp": b if erin else a, "y": ty if erin else MAIN[1] - ty, "perrons": []}, true)
+	if erin:                       # hier geen stopbord: je rijdt op zicht tot het rode sein
+		tc["stop"] = X + TC_ROOD
+		tc["vrij"] = X + TC_UIT + 2.0
 	R["haltes"] = [s, tc] if erin else [tc, s]
 	R["legs"] = [{"rang": true, "len": TC_LANG, "z": 0.0, "hsl": false, "lim": [], "min": null}]
 	R["rang"] = {"i": 0 if erin else 1, "k": 1 if erin else -1, "m": m, "erin": erin}

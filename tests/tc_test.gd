@@ -41,7 +41,7 @@ func _initialize():
 	r.bericht('{"hs3d":"ready"}'); w.toon(true); w.scherm.kies = "tc"; ok(w.sporen("tc") == [1, 3] and w.keus("tc") == 3, "vrij in het Technicentre: spoor 1 en 3")
 	w.wissel_keus("tc", 1); ok(w.keus("tc") == 1, "andere keuze: spoor 1"); w.wissel_keus("tc", 1)
 	ok(w.vraag("tc"), "rijweg gevraagd: " + w.log[-1][1]); w._process(3.0); ok(w.vrij() and w.log[-1][1].contains("Rangeren"), w.log[-1][1])
-	var m = start.call(); ok(m.has("rang") and absf(m["rang"]["len"] - 1746.0) < 0.1 and m["rang"]["naar"] == "Technicentre Rutledge", "de DMI krijgt een rangeerrit: %s" % m["rang"])
+	var m = start.call(); ok(m.has("rang") and absf(m["rang"]["len"] - 1850.0) < 0.1 and m["rang"]["naar"] == "Technicentre Rutledge", "de DMI krijgt een rangeerrit: %s" % m["rang"])
 	r.bericht('{"hs3d":"route","stops":[]}'); r.fase = r.Fase.RIJDEN; ro.stroom.meteen(); ok(ro.stroom.stations.has(1000), "het Technicentre staat er")
 	var v = w.verkeer; v.set_process(false); var bots := {}; var rondes := 0
 	for i in 1750:
@@ -55,17 +55,21 @@ func _initialize():
 	ok(bots.is_empty(), "onderweg geen andere trein geraakt %s" % bots); w.parkeer._process(0.1)
 	var af := 0.0
 	for i in 9: af = maxf(af, 0.0)
-	st.call(1746.0, 0.0, 0); ok(w.plaats == "tc" and w.sp == 3 and not w.actief, "aangekomen: " + w.log[-1][1]); ok(w.parkeer.staan.size() == 5, "er staan %d andere treinen" % w.parkeer.staan.size())
+	# ---- geen stopbord in het Technicentre: stoppen op zicht, tussen de wissels en het rode sein
+	st.call(1590.0, 0.0); OS.delay_msec(3100); st.call(1590.0, 0.0); ok(w.plaats != "tc" and r.melding.text.contains("over de wissels"), "te vroeg gestopt: " + r.melding.text)
+	st.call(1851.5, 20.0); ok(r.hendel == -100 and r.melding.text.contains("Rood sein"), "voorbij het rode sein: " + r.melding.text); r.hendel = 0
+	st.call(1702.0, 0.0); ok(w.plaats != "tc", "even stilstaan mag"); OS.delay_msec(3100); st.call(1702.0, 0.0)
+	ok(w.plaats == "tc" and w.sp == 3 and not w.actief, "aangekomen: " + w.log[-1][1]); ok(not r.melding.text.contains("stopbord"), "geen woord over een stopbord: " + r.melding.text); ok(w.parkeer.staan.size() == 5, "er staan %d andere treinen" % w.parkeer.staan.size())
 	ok(absf(r.spoor_y(r.pos) + 31.0) < 0.01 and absf(r.spoor_y(r.pos - 202.0) + 31.0) < 0.01, "de trein staat recht op spoor 3")
 	# ---- op de vloer lopen en de Nimbus van spoor 4 nemen
 	var W = ro.stroom.wereld; ok(absf(W.hoogte(1650.0, -49.5, 0.3) - 0.10) < 0.01 and W.vast(1650.0, YR_(), 0.1), "werkvloer en muren in de werkplaats"); ok(W.vast(1650.0, -39.0, 0.1), "een geparkeerde trein houdt je tegen")
 	ok(w.parkeer.nimbus_bij(1650.0, -42.0) == 4 and w.parkeer.nimbus_bij(1650.0, -49.5) == 0, "bij spoor 4 staat een Nimbus")
-	var oud = w.stel; ok(w.neem_stel(4) and w.stel == 3 and w.vloot[3] == ["nimbus", oud] and not w.vloot.has(4) and w.sp == 4, "gewisseld: je rijdt nu Nimbus %02d, de oude staat op spoor 3" % w.stel); ok(absf(t.global_position.distance_to(ro.punt(r.pos, -39.0, 0.16).origin)) < 0.01, "jouw trein staat op spoor 4")
+	var oud = w.stel; ok(w.neem_stel(4) and w.stel == 3 and w.vloot[3] == ["nimbus", oud] and not w.vloot.has(4) and w.sp == 4, "gewisseld: je rijdt nu Nimbus %02d, de oude staat op spoor 3" % w.stel); ok(absf(t.global_position.distance_to(ro.punt(r.pos, -39.0, 0.16).origin)) < 0.01, "jouw trein staat op spoor 4"); st.call(1702.0, 0.0, 0); ok(absf(r.pos - 1746.0) < 0.01 and r.melding.text.contains("Nimbus 03 op spoor 4") and not r.melding.text.contains("stopbord"), "de andere trein staat netjes op zijn plek: " + r.melding.text)
 	var gl = n.get_node("Geluid"); l.te_voet = true; l.plek = Vector3(1650.0, -42.0, 0.1); ok(gl._plek()["tc"] == 1.0, "in de werkplaats hoor je de werkplaats"); l.plek = Vector3(-330.0, -2.0, 0.65); var pk = gl._plek(); l.plek = Vector3(-355.0, -2.0, 0.65); var ph = gl._plek(); l.te_voet = false
 	ok(pk["tc"] == 0.0 and pk["station"] == 1.0 and ph["hal"] > 0.9 and gl._wissels.size() >= 2, "op het station en in de hal %s %s, wissels op jouw spoor: %d" % [pk, ph, gl._wissels.size()])
 	# ---- naar perron 13
 	w.scherm.kies = "s2"; w.spoor_keus = 13; ok(w.sporen("s2").size() == 16 and w.vraag("s2"), "alle 16 perrons te kiezen: " + w.log[-1][1]); w._process(3.0); ok(w.wacht_kop, "eerst kopmaken: " + w.log[-1][1])
-	w.neem_plaats(8); ok(w.vrij() and t.voor == 8, "andere cabine: " + w.log[-1][1]); m = start.call(); ok(m["rang"]["van"] == "Technicentre Rutledge", "de DMI krijgt de rit terug"); var p0: float = r.pos
+	w.neem_plaats(8); ok(w.vrij() and t.voor == 8, "andere cabine: " + w.log[-1][1]); m = start.call(); ok(m["rang"]["van"] == "Technicentre Rutledge", "de DMI krijgt de rit terug, tot het stopbord aan het perron"); ok(absf(m["rang"]["len"] - (r.stopbord - r.pos)) < 0.01, "even lang als het echte stuk (%.0f m)" % m["rang"]["len"]);  var p0: float = r.pos
 	ok(ro.stroom.groen.get([100, 4, false], ro.stroom.groen.get([100, 4, true], false)), "uitrijsein van spoor 4 uit de stopstand"); r.bericht('{"hs3d":"route","stops":[]}'); ok(absf(r.pos - p0) < 0.01, "de trein blijft op zijn plek"); r.fase = r.Fase.RIJDEN
 	ro.stroom.meteen(); v = w.verkeer; v.set_process(false); bots = {}
 	for i in 1750:

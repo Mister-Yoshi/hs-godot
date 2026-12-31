@@ -56,6 +56,8 @@ var wissel_kv := {}    # spanningswissel uit de DMI: to, ph, d
 var wissel_niveau := {} # overgang uit de DMI: to, d
 var _vak := Rect2()
 var _hint := ""
+var dmi_pos := 0.0    # meters die de DMI sinds zijn begin telt
+var _stil_sinds := -1
 var _pan := -1.0
 var naar := ""  # met spoor
 var trein_lengte := 202.0
@@ -228,7 +230,7 @@ func lees_route() -> bool:
 ## De volgende stop is halte nummer i.
 func _naar_halte(i: int) -> void:
 	halte = i
-	stopbord = float(haltes[i]["x"]) + kopmaat()
+	stopbord = float(haltes[i]["stop"]) if haltes[i].has("stop") else float(haltes[i]["x"]) + kopmaat()
 	van = String(haltes[i - 1]["naam"])
 	naar = "%s, spoor %d" % [haltes[i]["naam"], int(haltes[i]["sp"])]
 
@@ -250,7 +252,7 @@ func koppel_stel() -> bool:
 	pos -= kopmaat()
 	dubbel = not dubbel
 	pos += kopmaat()
-	stopbord = float(haltes[halte]["x"]) + kopmaat()
+	stopbord = float(haltes[halte]["stop"]) if haltes[halte].has("stop") else float(haltes[halte]["x"]) + kopmaat()
 	trein.tweede_stel(dubbel)
 	if trein.route:
 		trein.route.lang = lang()
@@ -267,7 +269,7 @@ func _bericht() -> Dictionary:
 	if rijweg:
 		var g: Dictionary = rit["legs"][halte - 1]
 		if g.get("rang", false):          # rangeren: geen lijn uit HS Net, de DMI rijdt in stand SH
-			return {"hs3d": "start", "rang": {"len": g["len"], "van": haltes[0]["naam"], "naar": haltes[1]["naam"]}, "train": "nimbus", "lang": taal}
+			return {"hs3d": "start", "rang": {"len": stopbord - kopmaat() - vanaf, "van": haltes[0]["naam"], "naar": haltes[1]["naam"]}, "train": "nimbus", "lang": taal}
 		var b := {"hs3d": "start", "line": g["line"], "dir": g["dir"], "from": g["from"], "to": g["to"], "train": "nimbus", "lim": g["lim"].map(func(z): return {"a": z["a"] - kopmaat(), "b": z["b"] + kopmaat(), "v": z["v"]}), "lang": taal}
 		if begin_bij > 0.5:
 			b["at"] = begin_bij
@@ -279,6 +281,30 @@ func _bericht() -> Dictionary:
 	if begin_bij > 0.0:
 		m["at"] = begin_bij
 	return m
+
+
+## Het Technicentre in: geen stopbord, maar seinen. Sta je stil, vrij van de wissels en voor het rode sein, dan is de trein binnen.
+func _op_zicht() -> bool:
+	if pos > stopbord + 0.5:
+		if hendel > -100:
+			hendel = -100
+			zeg("Rood sein voorbij! Volle rem")
+		stuur({"hs3d": "lv", "lv": -1.0})
+	if v >= 0.5:
+		_stil_sinds = -1
+		return false
+	if pos - lang() < haltes[halte]["vrij"]:
+		if dmi_pos > 50.0:
+			zeg("Nog %d m verder: je staart staat nog over de wissels" % ceili(haltes[halte]["vrij"] - pos + lang()))
+		return false
+	if _stil_sinds < 0:
+		_stil_sinds = Time.get_ticks_msec()
+	if hendel > 0 or Time.get_ticks_msec() - _stil_sinds < 3000:
+		return false
+	stuur({"hs3d": "hold", "on": 1})
+	fase = Fase.AANGEKOMEN
+	rijweg.aangekomen(0.0)
+	return true
 
 
 ## Verder vanaf een plek vlak voor de volgende halte (alleen bij stilstand).
@@ -444,7 +470,10 @@ func bericht(json: String) -> void:
 			else:
 				zeg("Instappen in %s. Enter = Vertrek" % van + _spring_uitleg())
 		"st":
-			pos = vanaf + kopmaat() + float(m.get("pos", 0.0))
+			dmi_pos = float(m.get("pos", 0.0))
+			pos = vanaf + kopmaat() + dmi_pos
+			if haltes[halte].has("stop"):
+				pos = minf(pos, stopbord + 6.0)      # verder dan het stootjuk kan niet
 			v = float(m.get("v", 0.0))
 			pp = float(m.get("pp", 0.0))
 			niveau = String(m.get("lvl", ""))
@@ -463,6 +492,8 @@ func bericht(json: String) -> void:
 			if fase == Fase.RIJDEN and bouw_tot > 0.0 and pos > bouw_tot - 6000.0:
 				zeg("Nog %.1f km gebouwd spoor. Rem tot stilstand, dan R = opnieuw" % maxf(0.0, (bouw_tot - pos) / 1000.0))
 			var laatste := halte == haltes.size() - 1
+			if fase == Fase.RIJDEN and op and haltes[halte].has("stop") and _op_zicht():
+				return
 			if rijweg:
 				rijweg.rijdt()
 			if fase == Fase.RIJDEN and not rijweg and op and not laatste and v < 0.5 and pos >= stopbord - 40.0:
