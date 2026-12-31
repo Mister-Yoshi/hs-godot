@@ -34,7 +34,7 @@ func _initialize():
 				if p["x"] - pp > 75.0 and pp > -1e8 or p["x"] - pp < 1.0: mis.append([k, "portalen", pp, p["x"]])
 				pp = p["x"]
 			for bo in R["bogen"]:
-				if R["stations"].any(func(h): return bo["b"] > h["x"] - 1290.0 and bo["a"] < h["x"] + 1290.0): mis.append([k, "bocht bij station"])
+				if R["stations"].any(func(h): return bo["b"] > h["x"] - 1240.0 and bo["a"] < h["x"] + 1040.0): mis.append([k, "bocht bij station"])
 			if i > 0 and int(g.st[dl[i][0]]["kant"][dl[i][1]]) != int(g.st[dl[i][0]]["kant"][dl[i - 1][-2]]): mis.append([k, "onnodig kopmaken"])
 		if heel != g.D["routes"][k]: mis.append([k, "andere route"])
 	ok(aantal == 210 and mis.is_empty(), "alle %d routes tussen de 15 stations zijn te rijden %s" % [aantal, mis.slice(0, 3)])

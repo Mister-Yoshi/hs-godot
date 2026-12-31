@@ -81,15 +81,15 @@ func _technicentre(uit: Dictionary, s: Dictionary) -> void:
 		var af := TC_WISSEL if i == TC_Y.size() - 1 else TC_WISSEL + TC_N * (MAIN[1] - y)      # hier verlaat hij het moederspoor
 		uit["sporen"].append({"id": "tc-%d" % (i + 1), "soort": "wissel", "kaal": true, "pts": lijst.call(y, af, TC_EIND)})
 		uit["sporen"].append({"id": "draad", "soort": "draad", "pts": lijst.call(y, floorf((af - 4.0) / 60.0) * 60.0, TC_EIND)})
-		uit["seinen"].append(_sein("T%d" % (i + 1), "spoor", plek.call(TC_UIT, 0.0)[0], plek.call(0.0, y + 2.2)[1], {"beeld": "r", "cijfer": ""}, {"halte": 100, "spoor": i + 1, "om": not om, "groen": D["cab"]["40"], "vrij": "zicht", "smal": true}))
-		uit["seinen"].append(_sein("S%d" % (i + 1), "spoor", plek.call(TC_ROOD, 0.0)[0], plek.call(0.0, y - 2.2)[1], {"beeld": "r", "cijfer": ""}, {"halte": 101, "spoor": i + 1, "om": om, "groen": D["cab"]["40"], "vrij": "stop", "smal": true}))
+		uit["seinen"].append(_sein("T%d" % (i + 1), "spoor", plek.call(TC_UIT, 0.0)[0], plek.call(0.0, y + 2.2)[1], {"beeld": "r", "cijfer": ""}, {"id": "tc/%d" % (i + 1), "halte": 100, "spoor": i + 1, "om": not om, "groen": D["cab"]["40"], "vrij": "zicht", "smal": true}))
+		uit["seinen"].append(_sein("S%d" % (i + 1), "spoor", plek.call(TC_ROOD, 0.0)[0], plek.call(0.0, y - 2.2)[1], {"beeld": "r", "cijfer": ""}, {"id": "tc/%d/stop" % (i + 1), "halte": 101, "spoor": i + 1, "om": om, "groen": D["cab"]["40"], "vrij": "stop", "smal": true}))
 	uit["extra"] = [{"tc": true, "id": "tc", "naam": st["tc"]["naam"], "x": s["x"], "om": om, "mid": plek.call(TC_MIDDEN - 101.0, 0.0)[0]}]
 
 
 ## Rangeren: van spoor `a` naar spoor `b`, het Technicentre in (erin = true) of naar een perron. De wereld is die van een gewone rit.
 func rangeer(erin: bool, a: int, b: int) -> Dictionary:
 	var id := tc_station()
-	var buur: String = buren(id)[0]
+	var buur: String = rechtdoor(id, 1)      # de lijn die rechtdoor gaat: daar ligt het Technicentre naast
 	var sp: int = a if erin else b
 	var R := rit([id, buur], sp) if erin else rit([buur, id], int(lijn(buur, id)["van"]), sp)
 	var s: Dictionary = R["stations"][0 if erin else 1]
@@ -126,6 +126,20 @@ func rangeer(erin: bool, a: int, b: int) -> Dictionary:
 
 func buren(id: String) -> Array:
 	return st[id]["kant"].keys()
+
+
+## Het station dat aan deze kant rechtdoor ligt; de andere lijnen aan die kant takken er later van af. "" = aan deze kant ligt niets.
+func rechtdoor(id: String, k: int) -> String:
+	for b in buren(id):
+		if int(st[id]["kant"][b]) == k and tak(id, b) == 0:
+			return b
+	return ""
+
+
+## Aftakking bij station a naar b: 1 = links, 0 = rechtdoor, −1 = rechts (tools/kaart.py).
+func tak(a: String, b: String) -> int:
+	var q: Array = _vak[a + ">" + b]
+	return int(q[0]["tak"][0 if q[1] else 1])
 
 
 func vak(a: String, b: String) -> Dictionary:
@@ -250,7 +264,9 @@ func _seinen(uit: Dictionary, i: int, A: Dictionary, B: Dictionary, v: Dictionar
 	var voor: float = l + B["voor"] - B["l"] - 5.0
 	var baan_: Dictionary = D["cab"][str(vl)]
 	var vrij_: Dictionary = D["cab"][str(va)]
-	uit["seinen"].append(_sein("%s%d" % [String(A["naam"]).left(1), int(A["sp"])], "dep", x0 + SEIN, A["y"] + 2.3, {"beeld": "r", "cijfer": ""}, {"halte": i, "groen": vrij_, "smal": true}))
+	var id := "%s>%s:" % [A["id"], B["id"]]
+	if not uit.has("wereld"):
+		uit["seinen"].append(_sein("%s%d" % [String(A["naam"]).left(1), int(A["sp"])], "dep", x0 + SEIN, A["y"] + 2.3, {"beeld": "r", "cijfer": ""}, {"id": sein_id(A, int(A["sp"]), 1), "halte": i, "groen": vrij_, "smal": true}))
 	var xs := []
 	var n := maxi(0, floori((l - 800.0) / 1600.0))
 	for k in range(1, n + 1):
@@ -259,14 +275,14 @@ func _seinen(uit: Dictionary, i: int, A: Dictionary, B: Dictionary, v: Dictionar
 			continue
 		if z <= 0.0 or sx < z - 120.0 or sx > l - z + 60.0:
 			xs.append(sx)
-			uit["seinen"].append(_sein("A%04d" % roundi((x0 + sx) / 100.0), "blok", x0 + sx, 3.0, baan_))
+			uit["seinen"].append(_sein("A%04d" % roundi((x0 + sx) / 100.0), "blok", x0 + sx, 3.0, baan_, {"id": id + str(k)}))
 		elif sx > z + 60.0:
 			uit["seinen"].append(_sein("H %d" % k, "etcs", x0 + sx, 3.0, baan_))
 	xs.append(voor - 35.0)
-	uit["seinen"].append(_sein("%s%d" % [String(B["naam"]).left(1).to_upper(), 100 + i], "in", x0 + voor - 35.0, 3.0, D["cab"][str(vb)]))
+	uit["seinen"].append(_sein("%s%d" % [String(B["naam"]).left(1).to_upper(), 100 + i], "in", x0 + voor - 35.0, 3.0, D["cab"][str(vb)], {"id": id + "in"}))
 	if z > 0.0:
 		# laatste lichtsein voor de HSL: BD, einde van het HTC-gebied; en meteen na de HSL weer een lichtsein
-		var bd := _sein("A%04d" % roundi((x0 + z - 300.0) / 100.0), "blok", x0 + z - 300.0, 3.0, baan_, {"bd": true})
+		var bd := _sein("A%04d" % roundi((x0 + z - 300.0) / 100.0), "blok", x0 + z - 300.0, 3.0, baan_, {"bd": true, "id": id + "bd"})
 		uit["seinen"] = uit["seinen"].filter(func(e): return e["soort"] != "blok" or absf(e["x"] - bd["x"]) > 450.0)
 		xs = xs.filter(func(e): return absf(e - z + 300.0) > 450.0)
 		uit["seinen"].append(bd)
@@ -314,15 +330,19 @@ func _overgang(uit: Dictionary, x: float, op: bool) -> void:
 
 
 ## Vertrekseinen bij alle andere sporen, voor beide richtingen: ze staan op rood tot er een trein vertrekt (scripts/verkeer.gd).
+static func sein_id(s: Dictionary, sp: int, d: int) -> String:
+	return "%s/%d/%d" % [s["id"], sp, -d if s["om"] else d]
+
+
 func _spoorseinen(uit: Dictionary, hs: Array) -> void:
 	for i in hs.size():
 		var s: Dictionary = hs[i]
 		var c: Dictionary = D["cab"][str(int(s["wv"]))]
 		for k in s["ys"].size():
 			for d in [1, -1]:
-				if d > 0 and (k + 1 == s["sp"] and i < hs.size() - 1 or not is_nan(s["eind_na"])) or d < 0 and not is_nan(s["eind_voor"]):
+				if d > 0 and (k + 1 == s["sp"] and i < hs.size() - 1 and not uit.has("wereld") or not is_nan(s["eind_na"])) or d < 0 and not is_nan(s["eind_voor"]):
 					continue
-				uit["seinen"].append(_sein("%s%d" % [String(s["naam"]).left(1), k + 1], "spoor", s["x"] + (SEIN if d > 0 else -TREIN - SEIN), s["ys"][k] + 2.3 * d, {"beeld": "r", "cijfer": ""}, {"halte": i, "spoor": k + 1, "om": d < 0, "groen": c, "smal": true}))
+				uit["seinen"].append(_sein("%s%d" % [String(s["naam"]).left(1), k + 1], "spoor", s["x"] + (SEIN if d > 0 else -TREIN - SEIN), s["ys"][k] + 2.3 * d, {"beeld": "r", "cijfer": ""}, {"id": sein_id(s, k + 1, d), "halte": i, "spoor": k + 1, "om": d < 0, "groen": c, "smal": true}))
 
 
 ## Kilometer- en hectometerpaaltjes, niet in een station en niet tegen een ander bord aan.
@@ -332,6 +352,8 @@ func _paaltjes(uit: Dictionary, L: float) -> void:
 		weg[roundi(q["x"] / 6.0)] = true
 	for h in range(1, int(L / 100.0) + 1):
 		var x := h * 100.0
+		if uit.get("wereld", "") == "terug":
+			x = L - TREIN - x
 		var r := roundi(x / 6.0)
 		if weg.has(r) or weg.has(r - 1) or weg.has(r + 1) or uit["stations"].any(func(s): return x > s["x"] + s["voor"] - s["langst"] and x < s["x"] + s["na"] + s["langst"]):
 			continue
@@ -390,10 +412,19 @@ static func _portaal_na(s: Dictionary, kant: int, w: float) -> float:
 	return _portaal(s, kant, w + 4.0, true)
 
 
+## Een station in zijn eigen vaste ligging, met perrons: om te bouwen (stroom.gd).
+func los_station(id: String) -> Dictionary:
+	var b: String = buren(id)[0]
+	return rit([id, b], 1)["stations"][0] if kant(id, b) > 0 else rit([b, id], 1)["stations"][1]
+
+
 ## Alles voor een rit langs `pad` (zonder kopmaken), te beginnen op spoor sp0. `y`-as en x zoals in het routebestand.
-func rit(pad: Array, sp0: int, sp1 := 0) -> Dictionary:
+## wereld = "heen" of "terug": niet om te rijden maar om te bouwen (wereldkaart.gd), met de borden en seinen van elk spoor.
+func rit(pad: Array, sp0: int, sp1 := 0, wereld := "") -> Dictionary:
 	var uit := {"versie": 3, "sporen": [], "perrons": [], "portalen": [], "seinen": [], "borden": [], "balises": [], "grenzen": [], "spoorstukken": [], "stations": [], "bogen": [], "spoor": [], "legs": [],
 		"rijdraadHoogte": 5.65, "trein": {"lengte": TREIN}, "pad": pad}
+	if wereld != "":
+		uit["wereld"] = wereld
 	var N := pad.size()
 	var x := 0.0
 	var hs := []
@@ -485,9 +516,11 @@ func rit(pad: Array, sp0: int, sp1 := 0) -> Dictionary:
 			lim.append({"a": x1 - x0 + B["voor"] - B["l"] - 5.0, "b": x1 - x0 + 400.0, "v": int(B["wv"])})
 		uit["legs"].append({"line": li["line"], "dir": int(li["dir"]), "label": li["label"], "from": A["id"], "to": B["id"], "lim": lim, "hsl": v["hsl"], "z": z, "len": x1 - x0, "min": li.get("min")})
 		_seinen(uit, i, A, B, v, x0, x1)
-		uit["borden"].append({"soort": "stopbord", "x": x1 + 1.0, "y": B["y"] + 2.3})
-	for s in [hs[0]]:
-		uit["borden"].append({"soort": "stopbord", "x": s["x"] + 1.0, "y": s["y"] + 2.3})
+		if wereld == "":
+			uit["borden"].append({"soort": "stopbord", "x": x1 + 1.0, "y": B["y"] + 2.3})
+	for s in [hs[0]] if wereld == "" else hs:
+		for y in [s["y"]] if wereld == "" else s["ys"]:
+			uit["borden"].append({"soort": "stopbord", "x": s["x"] + 1.0, "y": y + 2.3})
 	_spoorseinen(uit, hs)
 	_paaltjes(uit, L)
 	var bij_tc := hs.filter(func(s): return s["id"] == tc_station())
@@ -503,9 +536,10 @@ func rit(pad: Array, sp0: int, sp1 := 0) -> Dictionary:
 		var hi: float = maxf(s["ys"].max(), MAIN[0])
 		var tc: bool = s["id"] == tc_station()
 		var eerst := []
-		for k in range(-32, 33):
+		var ver: float = 2400.0 if tc else 1560.0      # zover van een station staan de portalen op vaste plekken: tot voorbij de aftakkingen
+		for k in range(-42, 43):
 			var rx: float = k * 60.0 if not s["om"] else -k * 60.0 - TREIN
-			if k * 60.0 > TC_EIND + 1.0 if tc else (rx < (-DOOR if i == 0 else -1000.0) or rx > (DOOR if i == N - 1 else 1000.0)):
+			if rx < -(DOOR if i == 0 and not tc else ver) or rx > (DOOR if i == N - 1 and not tc else ver):
 				continue
 			if not is_nan(s["eind_voor"]) and rx < s["eind_voor"] + 20.0 or not is_nan(s["eind_na"]) and rx > s["eind_na"] - 20.0:
 				continue
@@ -524,11 +558,11 @@ func rit(pad: Array, sp0: int, sp1 := 0) -> Dictionary:
 			var bh: float = hi if in_ else MAIN[0]
 			var c: float = rx if not s["om"] else -rx - TREIN
 			if tc and c > TC_WISSEL and c <= TC_EIND + 1.0:      # over de sporen van het Technicentre heen
-				var ver: float = tc_y(TC_Y[-1], c)
+				var diep: float = tc_y(TC_Y[-1], c)
 				if s["om"]:
-					bh = maxf(bh, MAIN[1] - ver)
+					bh = maxf(bh, MAIN[1] - diep)
 				else:
-					bl = minf(bl, ver)
+					bl = minf(bl, diep)
 			po.append([s["x"] + rx, "3", bh, bl])
 		for ei in [s["eind_voor"], s["eind_na"]]:
 			if not is_nan(ei):

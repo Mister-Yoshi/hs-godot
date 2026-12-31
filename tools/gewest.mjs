@@ -18,8 +18,10 @@ const rang = (l) => (l.mt === "nimbus" ? 8 : 0) + (l.cat === "HS" ? 4 : 0) + (l.
 const rijtijd = (l, d, a, b) => { for (const t of H.trips(l, new Date("2026-12-31T12:00:00"))) for (let i = 1; i < t.stops.length; i++) if (t.stops[i - 1].s === a && t.stops[i].s === b) return r2(t.stops[i].arr - t.stops[i - 1].dep); return null; };
 const lijn = (a, b) => { const C = []; N.ln.forEach((l) => { if (l.bus) return; const s = l.stops; for (let i = 0; i < s.length; i++) for (const d of [1, -1]) if (s[i].s === a && s[i + d] && s[i + d].s === b) { const t = (q) => parseInt(d === 1 ? q.tr : q.tb || q.tr, 10) || 1; C.push({ l, d, van: t(s[i]), naar: t(s[i + d]) }); } });
   C.sort((x, y) => rang(y.l) - rang(x.l)); const c = C[0]; const min = c && rijtijd(c.l, c.d, a, b); return c && { min, line: c.l.id, dir: c.d, label: H.lab ? H.lab(c.l, false) : c.l.cat + " " + c.l.nr, van: c.van, naar: c.naar }; };
-const vakken = []; N.sp.forEach((g) => { if (!IN.has(g.a) || !IN.has(g.b)) return; const A = H.st(g.a), B = H.st(g.b), h = lijn(g.a, g.b), t = lijn(g.b, g.a); if (!h || !t) { console.log("· geen lijn, dus niet te rijden: " + A.n + " – " + B.n); return; }
-  const hsl = g.t === "hsl", len = H.km(A, B) * 1000; vakken.push({ a: g.a, b: g.b, len: r2(len), v: +g.v || (hsl ? 300 : 160), e: g.e || (hsl ? "25" : "3"), p: g.p || (hsl ? "hcts" : "htc"), hsl, heen: h, terug: t }); });
+/* geen lijn die aan allebei de kanten stopt: dan rijd je zonder lijn, op spoor 1 (heen) of 2 (terug) */
+const vrij = (a, b) => ({ line: null, dir: 1, label: "Vrije rit", van: a < b ? 1 : 2, naar: a < b ? 1 : 2, min: null });
+const vakken = []; N.sp.forEach((g) => { if (!IN.has(g.a) || !IN.has(g.b)) return; const A = H.st(g.a), B = H.st(g.b), h = lijn(g.a, g.b), t = lijn(g.b, g.a); if (!h || !t) console.log("· geen lijn die op allebei stopt, dus een vrije rit: " + A.n + " – " + B.n);
+  const hsl = g.t === "hsl", len = H.km(A, B) * 1000; vakken.push({ a: g.a, b: g.b, len: r2(len), v: +g.v || (hsl ? 300 : 160), e: g.e || (hsl ? "25" : "3"), p: g.p || (hsl ? "hcts" : "htc"), hsl, heen: h || vrij(g.a, g.b), terug: t || vrij(g.b, g.a) }); });
 /* Technicentre: ligt naast de baan achter de wisselstraat van dit station (scripts/gewest.gd), daar moet het spoor langer recht zijn */
 const TC = { station: "s2", naam: "Technicentre Rutledge", recht: 2100 };
 /* bochten per baanvak; heen en terug zijn het dezelfde bochten */
