@@ -50,7 +50,6 @@ var wissel_kv := {}    # spanningswissel uit de DMI: to, ph, d
 var wissel_niveau := {} # overgang uit de DMI: to, d
 var _vak := Rect2()
 var _hint := ""
-var _panto: Array = []
 var _pan := -1.0
 var naar := ""  # met spoor
 var trein_lengte := 202.0
@@ -181,26 +180,10 @@ func stuur(m: Dictionary) -> void:
 		webview.call("eval", "window.postMessage(%s,location.origin)" % s)
 
 
-## De stroomafnemers van het Nimbus-model op stand a (0 = neer, 1 = op), zelfde maten als setPan() in hs-nimbus3d.js.
+## De stroomafnemers op stand a (0 = neer, 1 = op); trein.gd gebruikt de animatie van de site.
 func zet_stroomafnemers(a: float) -> void:
-	if not trein:
-		return
-	if _panto.is_empty():
-		for a1 in trein.find_children("Stroomafnemer * a1", "Node3D", true, false):
-			var n := {"a1": a1, "p0": a1.position}
-			for k in ["a2", "head", "horns"]:
-				n[k] = a1.get_parent().get_node(NodePath(String(a1.name).replace(" a1", " " + k)))
-			_panto.append(n)
-	var t1 := lerpf(0.06, 0.45, a)
-	var t2 := lerpf(0.05, 0.5, a)
-	for n in _panto:
-		var knie: Vector3 = n["p0"] + Vector3(1.5 * cos(t1), 0, 1.5 * sin(t1))
-		var top := knie + Vector3(-1.4 * cos(t2), 0, 1.4 * sin(t2))
-		n["a1"].rotation = Vector3(0, -t1, 0)
-		n["a2"].position = knie
-		n["a2"].rotation = Vector3(0, -(PI - t2), 0)
-		n["head"].position = top
-		n["horns"].position = top + Vector3(0, 0, 0.05)
+	if trein and trein.has_method("stroomafnemers"):
+		trein.stroomafnemers(a)
 
 
 ## Wat de machinist bij een grens moet doen. Alleen uit wat de DMI meldt; de DMI bewaakt het zelf ook.

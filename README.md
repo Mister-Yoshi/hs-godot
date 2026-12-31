@@ -39,7 +39,7 @@ Zonder internet of zonder de add-on blijft de scène gewoon staan, met een meldi
 **Brug.** De DMI stuurt elk bericht als JSON-tekst naar `window.ipc.postMessage` (dat zet Godot WRY in de pagina; komt binnen als het signaal `ipc_message`); Godot stuurt terug met `window.postMessage(bericht, location.origin)`. Controle zonder Godot: `node tools/test/dmi_brug.mjs --site ../mister-yoshi.github.io` (een browser speelt Godot WRY na, met de echte DMI en de laatste back-up van HS Net). Het script zelf: `godot --headless --path . -s res://tests/rijden_test.gd`.
 
 ## Cabine en geluid
-`scripts/cabine.gd` bouwt de bok in code: de machinist zit in het midden, achter een schuine voorruit in het vlak van de neus. De echte DMI (webview) wordt precies op het middelste scherm gelegd; kijk je opzij, dan gaat hij naar rechtsonder. De twee andere schermen tonen alleen wat de DMI en het routebestand geven.
+De cabine is die van de Nimbus op de site. `scripts/cabine.gd` brengt hem tot leven: de echte DMI (webview) ligt precies op het DMI-scherm (kijk je opzij, dan gaat hij naar rechtsonder), de tractiehendel beweegt mee, het gele lampje knippert als je moet bevestigen, en het linkerscherm toont de stand van de trein.
 
 `scripts/geluid.gd` speelt rollen, wind, motor, remmen, deuren, wissels, hoorn en vogels. De geluiden zijn berekend met `python3 tools/geluid.py`: geen opnames. De signalen van de DMI komen uit de DMI zelf.
 
@@ -59,7 +59,9 @@ Waar in HS Net de beveiliging of de spanning wisselt, zet `tools/hsroute.mjs` de
 
 ## Stations
 ### Uitstappen en rondlopen
-Staat de trein stil, dan stap je met **E** uit naast de cabine (aan de perronkant als er een perron is). Muis = kijken, **WASD** of pijlen = lopen, **Shift** = rennen, spatie = springen, **Esc** = muis los (klik = weer vast). Bij de cabine stap je met **E** weer in. Onderweg uitstappen kan ook als je stilstaat: de rem gaat er dan op.
+Staat de trein stil, dan sta je met **E** op van de bok. Muis = kijken, **WASD** of pijlen = lopen, **Shift** = rennen, spatie = springen, **Esc** = muis los (klik = weer vast). Via de cabinedeur kom je in de dienstruimte; de **personeelsdeur** open je met **E** en je HS-Kaart, ook van buiten. Onderweg klim je er vanaf de grond mee naar binnen. Bij de machinistenstoel ga je met **E** weer rijden.
+
+**De trein in**: staat de trein aan een perron, dan zijn de reizigersdeuren aan die kant open, met uitschuifbare treden (de vloer ligt 76 cm boven het perron). Je loopt door alle acht rijtuigen, de tussendeuren gaan vanzelf open, en bij een stoel ga je met **E** zitten. Met Enter gaan de deuren dicht en vertrek je. `scripts/trein.gd` regelt dit; deuren en stroomafnemers bewegen met de animaties uit het model.
 
 **Poortjes en HS-Kaart** (Rutledge Centraal, `scripts/poortjes.gd`): twaalf poortjes tussen de hal en de perrons. **E** bij een poortje = kaart voorhouden. Je begint als personeel met de HS-Kaart; met **K** stop je hem weg en loop je als reiziger, dan haal je met **E** een kaartje bij een automaat. Rood kruis = geen geldig kaartje, of een poortje voor de andere kant op.
 
@@ -79,7 +81,7 @@ Staat de trein stil, dan stap je met **E** uit naast de cabine (aan de perronkan
 | Onderdeel | Bron | In Godot |
 |---|---|---|
 | Route, sporen, wissels, perrons, portalen, seinen, borden | **HS Net** via `tools/hsroute.mjs` (laadt de echte `hs-net.js`) | `data/route-…json`, getekend door `scripts/route.gd` |
-| De Nimbus (8 rijtuigen, 202 m) | `hs-nimbus3d.js` van de site via `tools/nimbus-export.mjs` | `modellen/nimbus.glb`, 180° gedraaid (neus naar +X) |
+| De Nimbus (8 rijtuigen, 202 m, interieur, cabine, animaties) | HS 3D-export van de site (`hs-3dexport.js`) via `tools/nimbus-export.mjs` | `modellen/nimbus.glb` en de maten in `modellen/nimbus.json`; `scripts/nimbus_import.gd` maakt bij het importeren de tussendeuren los en tekent de stoelen samen |
 | Snelheid, bewaking, cabinesein | de **echte HS DMI** | webview rechtsonder, `scripts/rijden.gd` |
 
 **Assen.** Het routebestand is in meters: `x` langs de route (0 = stopplaats in het vertrekstation), `y` naar links, `z` omhoog. In Godot: `X = x`, `Y = z`, `Z = −y`. In Hoggynesië rijd je links; de machinist zit in het midden van de smalle neus (camera *Bok*).
@@ -97,11 +99,10 @@ Op een zwakke pc: zet bij *Omgeving* SDFGI of de volumetrische mist uit.
 ```
 cd tools && npm install
 node hsroute.mjs --uit ../data/route-rutledge-centraal-rutledge-airport.json
-node nimbus-export.mjs --site ../../mister-yoshi.github.io --uit ../modellen/nimbus.glb
+node nimbus-export.mjs --site ../../mister-yoshi.github.io
 ```
 
 ## Verder
 - Webexport van Godot met de DMI als iframe ernaast (`JavaScriptBridge` + `postMessage`), zodat de rit op de site kan. Nooit de DMI nabouwen (zie CLAUDE.md).
-- De DMI als scherm in de cabine in plaats van rechtsonder; deuren open en dicht.
 - Tijd van de dag kiezen (ochtend, middag, zonsondergang, nacht met perronlampen).
 - Echte modellen voor seinen (Infrabel-vorm, HTC), CAB/HTC-borden, perronkappen en stations.

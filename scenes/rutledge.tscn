@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scripts/cabine.gd" id="5_cabine"]
 [ext_resource type="Script" path="res://scripts/geluid.gd" id="6_geluid"]
 [ext_resource type="Script" path="res://scripts/lopen.gd" id="7_lopen"]
+[ext_resource type="Script" path="res://scripts/trein.gd" id="8_trein"]
 
 [sub_resource type="PhysicalSkyMaterial" id="lucht_ochtend"]
 rayleigh_coefficient = 2.0
@@ -70,16 +71,19 @@ directional_shadow_blend_splits = true
 [node name="Route" type="Node3D" parent="."]
 script = ExtResource("1_route")
 
-[node name="Trein" type="Node3D" parent="."]
+[node name="Trein" type="Node3D" parent="." node_paths=PackedStringArray("rijden", "route")]
 position = Vector3(0, 0.16, -0.05)
+script = ExtResource("8_trein")
+rijden = NodePath("../Rijden")
+route = NodePath("../Route")
 
 [node name="Nimbus" parent="Trein" instance=ExtResource("3_nimbus")]
 rotation_degrees = Vector3(0, 180, 0)
 
 [node name="Bok" type="Camera3D" parent="Trein"]
-position = Vector3(-5.6, 2.62, 0)
-rotation_degrees = Vector3(-8, -90, 0)
-fov = 75.0
+position = Vector3(-5.72, 2.93, 0)
+rotation_degrees = Vector3(-13, -90, 0)
+fov = 68.0
 near = 0.05
 far = 6000.0
 

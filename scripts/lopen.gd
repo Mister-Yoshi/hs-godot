@@ -1,12 +1,13 @@
 extends Node3D
-## HS Godot: uitstappen en rondlopen. E bij stilstand = uitstappen naast de cabine, E bij de cabine = weer instappen.
+## HS Godot: rondlopen, in en buiten de trein. E op de bok (stilstand) = opstaan, E bij de machinistenstoel = weer gaan rijden.
+## E bij de personeelsdeur = openen met je HS-Kaart (vanaf de grond klim je naar binnen), E bij een stoel = gaan zitten.
 ## E bij een poortje = kaart voorhouden, E bij een automaat = kaartje halen, K = HS-Kaart pakken of wegstoppen.
 ## Muis = kijken, WASD of pijlen = lopen, Shift = rennen, spatie = springen, Esc = muis los (klik = weer vast).
 
 const LOOP := 1.7             # m/s, wandelen
 const REN := 5.2
 const OOG := 1.68
-const DEUR := -7.6            # cabinedeur, meter achter de neus
+const UITLEG := "Te voet · muis = kijken · WASD = lopen · Shift = rennen · spatie = springen\nE = gebruiken (deur, stoel, kaart, automaat) · K = HS-Kaart · Esc = muis los"
 
 @export var rijden: Node
 @export var route: Node3D
@@ -26,7 +27,8 @@ var _voet := 0
 var _cam: Camera3D
 var _geluid := {}
 var _tip: Label
-var _oude_tekst := ""
+var _zit: Array = []          # stoel waar je op zit (trein.gd)
+var _waar := ""
 var hs_kaart := true          # personeel: HS-Kaart op zak. Uit = reiziger, dan heb je een kaartje nodig
 var kaartje := false
 var _hand: MeshInstance3D
@@ -68,12 +70,6 @@ func _ready() -> void:
 		info.get_parent().add_child.call_deferred(_tip)
 
 
-## Plek naast de cabinedeur, `kant` +1 = links van de trein, −1 = rechts; in routematen.
-func deur(kant: float, ver := 2.35) -> Vector3:
-	var g: Vector3 = rijden.trein.to_global(Vector3(DEUR, 0.0, -kant * ver))
-	return Vector3(g.x, -g.z, g.y)
-
-
 func kan_uit() -> bool:
 	return not te_voet and rijden.v < 0.5 and rijden.fase != rijden.Fase.DEUREN and rijden.fase != rijden.Fase.LADEN or _zonder_dmi()
 
@@ -83,19 +79,13 @@ func _zonder_dmi() -> bool:
 	return not te_voet and rijden.webview == null and rijden.v < 0.5
 
 
+## Opstaan van de bok: je staat achter de stoel in de cabine.
 func uitstappen() -> bool:
 	if not kan_uit():
 		return false
-	var w = route.wereld
-	# liefst aan de kant van het perron, anders links van de trein
-	var kant := 1.0
-	for k in [1.0, -1.0]:
-		var d := deur(k)
-		if w.hoogte(d.x, d.y, 1.0) > 0.5:
-			kant = k
-			break
-	plek = deur(kant)
-	plek.z = w.hoogte(plek.x, plek.y, 1.0)
+	var t = rijden.trein
+	plek = t.wereldplek(7.1, 0.0, 0.0)
+	plek.z = t.hoogte(Vector3(7.1, 0.0, 1.5))
 	if rijden.fase == rijden.Fase.RIJDEN and rijden.hendel > -100:   # onderweg: eerst de rem erop
 		rijden.hendel = -100
 		rijden.stuur({"hs3d": "lv", "lv": -1.0})
@@ -104,33 +94,36 @@ func uitstappen() -> bool:
 	kijken.actief = false
 	_snel = Vector2.ZERO
 	_val = 0.0
-	# van de trein af kijken, een beetje naar voren
-	_yaw = -PI / 2 + kant * 0.9
-	_pitch = 0.0
+	_op_grond = true
+	_zit = []
+	_yaw = PI / 2 + 0.35      # naar de cabinedeur
+	_pitch = -0.05
 	_zet_camera()
 	_cam.make_current()
 	if rijden.webview and rijden.webview.has_method("focus_parent"):
 		rijden.webview.call("focus_parent")   # toetsen naar Godot, niet naar de DMI
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if info:
-		_oude_tekst = info.text
-		info.text = "Te voet · muis = kijken · WASD = lopen · Shift = rennen · spatie = springen\nE = instappen, kaart scannen of kaartje halen · K = HS-Kaart · Esc = muis los"
+		info.text = UITLEG
 	return true
 
 
-func bij_deur() -> bool:
-	for k in [1.0, -1.0]:
-		var d := deur(k)
-		if Vector2(d.x - plek.x, d.y - plek.y).length() < 2.6 and absf(plek.z) < 2.5:
-			return true
-	return false
+## Bij de machinistenstoel in de voorste cabine.
+func bij_stoel() -> bool:
+	var q := in_trein()
+	return q.x > 5.5 and q.x < 7.6 and absf(q.y) < 1.0 and q.z > 0.9 and q.z < 2.0
+
+
+func in_trein() -> Vector3:
+	return rijden.trein.lokaal(plek)
 
 
 func instappen() -> bool:
-	if not te_voet or not bij_deur():
+	if not te_voet or not bij_stoel():
 		return false
 	te_voet = false
 	rijden.te_voet = false
+	rijden.trein.speler = Vector3(1e6, 0, 0)
 	kijken.actief = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	kijken._zet(bok)
@@ -142,10 +135,14 @@ func _zet_camera() -> void:
 	_cam.global_basis = Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 
 
-## Staat hier de trein? In het stelsel van de trein zelf, dus ook goed in de wissels.
+## Staat hier de trein in de weg? Binnen en door open deuren kan je wel lopen (trein.gd).
 func _trein(x: float, y: float, z: float) -> bool:
-	var q: Vector3 = rijden.trein.to_local(Vector3(x, z, -y))
-	return q.x < 0.4 and q.x > -rijden.trein_lengte - 0.4 and absf(q.z) < 1.78 and z < 3.6
+	return rijden.trein.vast(rijden.trein.lokaal(Vector3(x, y, z)))
+
+
+func _hoogte(p: Vector3) -> float:
+	var h: float = rijden.trein.hoogte(in_trein())
+	return route.wereld.hoogte(p.x, p.y, p.z) if is_nan(h) else h
 
 
 ## Eén stap van de simulatie. `wil` = gewenste richting (vooruit, rechts), lengte hoogstens 1.
@@ -170,7 +167,7 @@ func loop(dt: float, wil: Vector2, rennen: bool, spring: bool) -> void:
 				_snel[as_] = 0.0
 				continue
 		plek = n
-	var h: float = w.hoogte(plek.x, plek.y, plek.z)
+	var h := _hoogte(plek)
 	if not _op_grond or plek.z > h + 0.5:
 		_val -= 12.0 * dt
 		plek.z += _val * dt
@@ -218,8 +215,34 @@ func zeg(t: String, sec := 3.0) -> void:
 
 ## E te voet: wat er het dichtst bij je is.
 func gebruik() -> String:
-	if bij_deur() and instappen():
+	var t = rijden.trein
+	if not _zit.is_empty():
+		_sta_op()
+		return "opstaan"
+	if instappen():
 		return "instappen"
+	var lok := in_trein()
+	var pd = t.personeelsdeur(lok)
+	if pd != null:
+		t.open_pers(pd, hs_kaart)
+		if not hs_kaart:
+			zeg("Alleen voor personeel. Pak je HS-Kaart (K)")
+			return "kaart"
+		_scan_t = 0.5
+		if lok.z < 0.35 and absf(lok.y) > 1.5:     # naast het spoor: naar binnen klimmen
+			var v: Vector2 = t.trein_maat(pd["r"], pd["c"], 0.0)
+			plek = t.wereldplek(v.x, 0.0, 0.0)
+			plek.z = t.RAIL + t.VLOER
+			return "klimmen"
+		return "personeelsdeur"
+	if t.binnen(lok):
+		var s: Array = t.stoel(lok)
+		if not s.is_empty():
+			_zit = s
+			_yaw = -PI / 2 if s[2] > 0.0 else PI / 2
+			_pitch = 0.0
+			return "zitten"
+		return ""
 	var q = poortje()
 	if q:
 		var uit: String = q.scan(plek, hs_kaart or kaartje)
@@ -241,6 +264,21 @@ func gebruik() -> String:
 		zeg("Kaartje uit de automaat. Houd het voor een poortje")
 		return "kaartje"
 	return ""
+
+
+## Terug in het gangpad naast je stoel.
+func _sta_op() -> void:
+	var t = rijden.trein
+	var b := Vector3(_zit[0], 0, 0)
+	for i in 60:      # dichtstbijzijnde plek waar je kunt staan
+		for k in [1.0, -1.0]:
+			var q := Vector3(_zit[0], _zit[1] - signf(_zit[1]) * i * 0.03, 1.4) + Vector3(k * i * 0.01, 0, 0)
+			if not t.vast(q) and b.z == 0.0:
+				b = q
+	plek = t.wereldplek(b.x, b.y, 0.0)
+	plek.z = t.RAIL + t.VLOER
+	_snel = Vector2.ZERO
+	_zit = []
 
 
 func wissel_kaart() -> void:
@@ -280,23 +318,39 @@ func _toon_hand(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	route.wereld.speler = Vector2(plek.x, plek.y) if te_voet else Vector2(1e6, 0)
+	rijden.trein.speler = in_trein() if te_voet else Vector3(1e6, 0, 0)
 	for q in route.wereld.poortjes:
 		q.stap(dt, plek if te_voet else Vector3(1e6, 0, 0))
 	if not te_voet:
-		_tip.text = "E = uitstappen" if kan_uit() and get_viewport().get_camera_3d() == bok else ""
+		_tip.text = "E = opstaan" if kan_uit() and get_viewport().get_camera_3d() == bok else ""
 		return
 	var wil := Vector2.ZERO
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		wil.x = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 		wil.y = float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
-	loop(minf(dt, 0.05), wil, Input.is_key_pressed(KEY_SHIFT), Input.is_key_pressed(KEY_SPACE))
+	if not _zit.is_empty():
+		wil = Vector2.ZERO
+		var c: Vector3 = rijden.trein.wereldplek(_zit[0] + _zit[2] * 0.02, _zit[1], rijden.trein.VLOER + 1.2)
+		plek = Vector3(c.x, c.y, c.z - OOG)
+	else:
+		loop(minf(dt, 0.05), wil, Input.is_key_pressed(KEY_SHIFT), Input.is_key_pressed(KEY_SPACE))
 	_zet_camera()
+	var waar: String = rijden.trein.plaatsnaam(in_trein()) if rijden.trein.binnen(in_trein()) else ""
+	if waar != _waar and info:
+		_waar = waar
+		info.text = (waar + "\n" if waar else "") + UITLEG
 	_toon_hand(dt)
 	_melding_t -= dt
 	if _melding_t > 0.0:
 		_tip.text = _melding
-	elif bij_deur():
-		_tip.text = "E = instappen"
+	elif not _zit.is_empty():
+		_tip.text = "E = opstaan"
+	elif bij_stoel():
+		_tip.text = "E = plaatsnemen op de bok"
+	elif rijden.trein.personeelsdeur(in_trein()) != null:
+		_tip.text = "E = personeelsdeur (HS-Kaart)" if hs_kaart else "Personeelsdeur · K = HS-Kaart pakken"
+	elif rijden.trein.binnen(in_trein()) and not rijden.trein.stoel(in_trein()).is_empty():
+		_tip.text = "E = gaan zitten"
 	elif poortje() != null:
 		_tip.text = "E = HS-Kaart scannen" if hs_kaart else ("E = kaartje scannen" if kaartje else "Je hebt een kaartje nodig · K = HS-Kaart pakken")
 	elif bij_automaat() and not hs_kaart and not kaartje:

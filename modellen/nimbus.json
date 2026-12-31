@@ -1,0 +1,108 @@
+{
+ "bron": "hs-nimbus3d.js en hs-3dexport.js (mister-yoshi.github.io)",
+ "lengte": 202.1,
+ "gap": 0.9,
+ "oog": [
+  5.9,
+  0,
+  2.95
+ ],
+ "personeelsdeur": [
+  8.88,
+  9.82
+ ],
+ "info": {
+  "wat": "Nimbus_TGV",
+  "meshes": 1307,
+  "driehoeken": 1772364,
+  "animaties": [
+   "Deuren_open",
+   "Stroomafnemer_op",
+   "Personeelsdeur_open",
+   "Koppeling_uit"
+  ],
+  "bytes": 25291908
+ },
+ "rijtuigen": [
+  {
+   "nr": 1,
+   "x": 0,
+   "lengte": 26.5,
+   "gedraaid": false,
+   "klasse": 1,
+   "bistro": false,
+   "stilte": false,
+   "stoelen": 36
+  },
+  {
+   "nr": 2,
+   "x": 27.4,
+   "lengte": 23.8,
+   "gedraaid": false,
+   "klasse": 1,
+   "bistro": false,
+   "stilte": false,
+   "stoelen": 60
+  },
+  {
+   "nr": 3,
+   "x": 52.099999999999994,
+   "lengte": 23.8,
+   "gedraaid": false,
+   "klasse": 1,
+   "bistro": true,
+   "stilte": false,
+   "stoelen": 24
+  },
+  {
+   "nr": 4,
+   "x": 76.8,
+   "lengte": 23.8,
+   "gedraaid": false,
+   "klasse": 2,
+   "bistro": false,
+   "stilte": false,
+   "stoelen": 84
+  },
+  {
+   "nr": 5,
+   "x": 101.5,
+   "lengte": 23.8,
+   "gedraaid": false,
+   "klasse": 2,
+   "bistro": false,
+   "stilte": true,
+   "stoelen": 84
+  },
+  {
+   "nr": 6,
+   "x": 126.2,
+   "lengte": 23.8,
+   "gedraaid": false,
+   "klasse": 2,
+   "bistro": false,
+   "stilte": false,
+   "stoelen": 84
+  },
+  {
+   "nr": 7,
+   "x": 150.9,
+   "lengte": 23.8,
+   "gedraaid": false,
+   "klasse": 2,
+   "bistro": false,
+   "stilte": false,
+   "stoelen": 84
+  },
+  {
+   "nr": 8,
+   "x": 175.6,
+   "lengte": 26.5,
+   "gedraaid": true,
+   "klasse": 2,
+   "bistro": false,
+   "stilte": false,
+   "stoelen": 52
+  }
+ ]
+}

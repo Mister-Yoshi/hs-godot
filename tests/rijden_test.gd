@@ -111,15 +111,62 @@ func _initialize():
 	# te voet: uitstappen, over het perron, door de hal naar het plein, en weer instappen
 	var l = n.get_node("Lopen"); var w = n.get_node("Route").wereld
 	r.pos = 0.0; r.v = 0.0; r.zet_trein(0.0); r.fase = r.Fase.INSTAPPEN
-	r.v = 30.0; ok(not l.uitstappen(), "onderweg kun je niet uitstappen")
-	r.v = 0.0; ok(l.uitstappen() and l.te_voet and absf(l.plek.z - 0.65) < 0.01 and l.plek.y > 1.85, "uitstappen: je staat op het perron van spoor 8 (%.1f, %.1f, %.2f)" % [l.plek.x, l.plek.y, l.plek.z])
-	var stuurde: int = r.verstuurd.size(); toets(r, KEY_W); ok(r.verstuurd.size() == stuurde, "te voet bedien je de hendel niet")
+	var tn = n.get_node("Trein")
+	r.v = 30.0; ok(not l.uitstappen(), "onderweg kun je niet opstaan")
+	r.v = 0.0
 	var ga := func(doel: Vector2, sec: float) -> bool:
 		for i in int(sec * 30.0):
 			var d := doel - Vector2(l.plek.x, l.plek.y)
 			if d.length() < 0.5: return true
 			l._yaw = atan2(-d.x, d.y); l.loop(1.0 / 30.0, Vector2(1, 0), true, false)
 		return Vector2(l.plek.x, l.plek.y).distance_to(doel) < 0.6
+	var trs := func(sec: float) -> void:
+		for i in int(sec * 30.0): tn.speler = l.in_trein() if l.te_voet else Vector3(1e6, 0, 0); tn.stap(1.0 / 30.0)
+	# lopen in treinmaten (m achter de neus, dwars), deuren gaan onderweg open
+	var gt := func(m: float, d: float, sec: float) -> bool:
+		for i in int(sec * 30.0):
+			var q_: Vector3 = l.in_trein(); var v_ := Vector2(m - q_.x, d - q_.y)
+			if v_.length() < 0.07: return true
+			var w3_: Vector3 = tn.wereldplek(m, d, 0.0); var dd_ := Vector2(w3_.x - l.plek.x, w3_.y - l.plek.y)
+			l._yaw = atan2(-dd_.x, dd_.y); l._snel = l._snel.limit_length(v_.length() * 8.0); l.loop(1.0 / 30.0, Vector2(minf(1.0, v_.length() * 2.0), 0), false, false)
+			tn.speler = l.in_trein(); tn.stap(1.0 / 30.0)
+		return Vector2(l.in_trein().x - m, l.in_trein().y - d).length() < 0.12
+	ok(tn.deuren.size() == 28 and tn.pers.size() == 4 and tn.zitplekken.size() == 508, "Nimbus van de site: 28 deuren, 4 personeelsdeuren, 508 stoelen")
+	ok(tn.deuren.all(func(d): return d["bladen"].size() == 2) and tn.pers.all(func(d): return d["bladen"].size() == 1), "elke deur heeft zijn bladen en animatie")
+	ok(tn.tussen.filter(func(d): return d["draait"]).size() == 2 and tn.tussen.size() > 28, "%d tussendeuren losgemaakt, 2 cabinedeuren" % (tn.tussen.size() - 2))
+	ok(tn.tussen.all(func(d): return d["n"].get_child_count() == (3 if d["draait"] else 2)), "elke tussendeur heeft glas en greep")
+	trs.call(4.0)
+	var op_ = tn.deuren.filter(func(d): return d["open"] == 1.0)
+	ok(op_.size() == 14 and op_.all(func(d): return tn.trein_maat(d["r"], d["c"], d["e"]).y < 0.0 and d["trede"].visible), "deuren open aan de perronkant, met treden (%d)" % op_.size())
+	r.fase = r.Fase.DEUREN; trs.call(2.4); ok(tn.deuren.all(func(d): return d["open"] == 0.0 and not d["trede"].visible), "en binnen 2,5 s weer dicht")
+	r.fase = r.Fase.INSTAPPEN; trs.call(4.0)
+	ok(l.uitstappen() and l.te_voet and absf(l.plek.z - 1.51) < 0.02 and tn.cabine(l.in_trein()), "opstaan: je staat in de cabine")
+	var stuurde: int = r.verstuurd.size(); toets(r, KEY_W); ok(r.verstuurd.size() == stuurde, "te voet bedien je de hendel niet")
+	ok(gt.call(7.6, -0.6, 4.0) and gt.call(9.3, -0.6, 6.0), "door de cabinedeur naar de dienstruimte (%s)" % l.in_trein())
+	gt.call(12.0, 0.3, 4.0); ok(l.in_trein().x < 10.8, "de wand naar de reizigers is dicht")
+	gt.call(9.35, -0.6, 3.0); gt.call(9.35, -2.6, 2.0); ok(l.in_trein().y > -1.3, "personeelsdeur dicht: je komt er niet uit")
+	l.wissel_kaart(); ok(l.gebruik() == "kaart", "zonder HS-Kaart blijft de personeelsdeur dicht"); l.wissel_kaart()
+	ok(l.gebruik() == "personeelsdeur", "met HS-Kaart gaat hij open"); trs.call(1.3)
+	ok(gt.call(9.35, -2.5, 6.0) and absf(l.plek.z - 0.65) < 0.03, "over de treden het perron op (z %.2f)" % l.plek.z)
+	# als reiziger: door deur 2 van rijtuig 1, de hele trein door
+	ok(gt.call(24.95, -2.6, 20.0) and gt.call(24.95, -0.3, 6.0) and absf(l.plek.z - 1.41) < 0.03, "instappen door een reizigersdeur (z %.2f)" % l.plek.z)
+	ok(tn.plaatsnaam(l.in_trein()) == "Rijtuig 1 · 1e klas", "bordje: %s" % tn.plaatsnaam(l.in_trein()))
+	gt.call(24.95, -0.0, 3.0)
+	var goed_ := true; var waar_ := ""
+	for c_ in tn.maten["rijtuigen"].slice(1, 7):
+		var g_: float = 0.3 if c_["klasse"] == 1 else 0.0
+		var pad_ := [[c_["x"] - 0.45, 0.0], [c_["x"] + 1.4, 0.0], [c_["x"] + 1.8, g_], [c_["x"] + 2.9, g_], [c_["x"] + 10.2, g_]]
+		if c_["bistro"]: pad_ += [[c_["x"] + 10.9, 0.3], [c_["x"] + 11.1, -0.3], [c_["x"] + 13.0, -0.3], [c_["x"] + 13.2, 0.45], [c_["x"] + 15.0, 0.45], [c_["x"] + 15.4, 0.29], [c_["x"] + 17.2, 0.29], [c_["x"] + 17.6, 0.0], [c_["x"] + 20.9, 0.0], [c_["x"] + 21.1, 0.3]]
+		pad_ += [[c_["x"] + 21.0, g_], [c_["x"] + 22.0, g_], [c_["x"] + 22.4, 0.0], [c_["x"] + 23.8, 0.0]]
+		for q_ in pad_:
+			if goed_ and not gt.call(q_[0], q_[1], 14.0): goed_ = false; waar_ = "%s naar %s" % [l.in_trein(), q_]
+	ok(goed_ and l.in_trein().x > 174.0, "door de hele trein gelopen, langs alle tussendeuren %s" % waar_)
+	gt.call(160.0, 0.0, 14.0); ok(l.gebruik() == "zitten" and l.gebruik() == "opstaan" and not tn.vast(l.in_trein()), "gaan zitten en weer opstaan (%s)" % l.in_trein())
+	# in het veld: naast het spoor en weer naar binnen klimmen
+	l.plek = tn.wereldplek(9.35, 2.3, 0.0); l.plek.z = -0.16
+	ok(l.gebruik() == "klimmen" and absf(l.plek.z - 1.41) < 0.02, "vanaf de grond met de HS-Kaart naar binnen klimmen")
+	trs.call(6.5); ok(tn.pers[0]["open"] == 0.0 and tn.pers[1]["open"] == 0.0, "personeelsdeur valt achter je dicht")
+	l.plek = tn.wereldplek(12.0, -2.45, 0.0); l.plek.z = 0.65
 	ok(ga.call(Vector2(-20.0, 4.2), 20.0), "lopen over het perron")
 	var voor: Vector3 = l.plek; ga.call(Vector2(-20.0, -1.0), 4.0)
 	ok(l.plek.y > 1.5, "de trein houdt je tegen (y %.2f)" % l.plek.y)
@@ -145,9 +192,9 @@ func _initialize():
 	ok(ga.call(Vector2(-310.0, -2.3), 20.0) and l.plek.z < 0.0, "door de deur en de treden af, het stationsplein op (%.2f)" % l.plek.z)
 	ga.call(Vector2(-280.0, 9.0), 6.0); ok(l.plek.x < -294.0, "door een muur lopen kan niet (x %.1f)" % l.plek.x)
 	ok(not l.instappen(), "ver van de trein kun je niet instappen")
-	ok(ga.call(Vector2(-300.0, -2.3), 20.0) and ga.call(Vector2(-268.0, -2.3), 30.0) and ga.call(Vector2(-265.6, by), 8.0) and l.gebruik() == "open" and _wacht(tik) and ga.call(Vector2(-256.0, by), 10.0) and ga.call(Vector2(-255.0, 3.6), 20.0) and ga.call(Vector2(-7.6, 3.2), 80.0) and l.instappen() and not r.te_voet, "terug naar de cabine en instappen")
+	ok(ga.call(Vector2(-300.0, -2.3), 20.0) and ga.call(Vector2(-268.0, -2.3), 30.0) and ga.call(Vector2(-265.6, by), 8.0) and l.gebruik() == "open" and _wacht(tik) and ga.call(Vector2(-256.0, by), 10.0) and ga.call(Vector2(-255.0, 3.6), 20.0) and ga.call(Vector2(-9.35, 2.6), 80.0) and l.gebruik() == "personeelsdeur" and _wacht(trs) and _wacht(trs) and _wacht(trs) and gt.call(9.35, -0.7, 6.0) and gt.call(7.5, -0.6, 6.0) and gt.call(7.0, -0.2, 3.0) and l.gebruik() == "instappen" and not r.te_voet, "terug: personeelsdeur, cabinedeur, op de bok (%s)" % l.in_trein())
 	# van het perron af en er weer op springen
-	l.uitstappen(); l.plek = Vector3(20.0, 2.4, 0.65)
+	l.uitstappen(); r.zet_trein(-400.0); l.plek = Vector3(20.0, 2.4, 0.65)
 	ga.call(Vector2(20.0, 0.0), 3.0); ok(l.plek.z < 0.0, "van de perronrand af: je staat op het spoor")
 	ga.call(Vector2(20.0, 3.0), 2.0); ok(l.plek.y < 1.9, "lopend kom je het perron niet op")
 	l.loop(0.03, Vector2(1, 0), false, true)

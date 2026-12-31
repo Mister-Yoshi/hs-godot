@@ -1,0 +1,377 @@
+extends Node3D
+## HS Godot: de Nimbus TGV als plek waar je in kunt. Deuren, treden, tussendeuren, stroomafnemers en waar je kunt lopen en zitten.
+## Het model en de bewegingen (animaties) komen van de site (modellen/nimbus.glb), de maten uit modellen/nimbus.json.
+## Treinmaten: m = meters achter de neus, d = dwars (+ is rechts), h = boven de spoorstaaf. Rijtuigmaten: c langs, e dwars.
+
+const VLOER := 1.25
+const RAIL := 0.16               # hoogte van de spoorstaaf in de wereld
+const TREDEN := [[1.665, 1.0], [1.87, 0.745]]      # tot deze afstand uit het midden, hoogte
+const R := 0.2                   # ruimte om je heen, binnen
+const DICHT_SEC := 2.2           # de DMI wacht 2,5 s op de deuren
+
+@export var rijden: Node
+@export var route: Node3D
+
+var maten := {}
+var deuren: Array = []           # reizigersdeuren
+var pers: Array = []             # personeelsdeuren
+var tussen: Array = []           # glazen tussendeuren en cabinedeuren
+var zitplekken: Array = []       # [m, d, richting (+1 = naar de neus)]
+var speler := Vector3(1e6, 0, 0) # m, d, h van de speler te voet
+var _vakken := {}                # per rijtuig: Rect2 waar je mag lopen (al R kleiner)
+var _blokken := {}
+var _pan: Animation
+var _pan_sporen: Array = []
+var _pan_stand := -1.0
+var _geluid := {}
+
+
+func _ready() -> void:
+	maten = JSON.parse_string(FileAccess.get_file_as_string("res://modellen/nimbus.json"))
+	var ap: AnimationPlayer = find_children("*", "AnimationPlayer", true, false)[0]
+	ap.active = false
+	var basis_: Node = ap.get_node(ap.root_node)
+	var an := ap.get_animation("Deuren_open")
+	for r in maten["rijtuigen"]:
+		var L: float = r["lengte"]
+		var kop: bool = r["nr"] == 1 or r["nr"] == 8
+		for q in ([[L - 1.55, 2]] if kop else [[1.55, 1], [L - 1.55, 2]]):
+			for k in ["L", "R"]:
+				var n := "Rijtuig_%d_Deur_%d%s" % [r["nr"], q[1], k]
+				var d := {"r": r, "c": q[0], "e": 1.0 if k == "L" else -1.0, "open": 0.0, "wil": false, "bladen": [], "half": 0.5}
+				for i in an.get_track_count():
+					var pad := String(an.track_get_path(i))
+					if pad.contains(n + "_"):
+						d["bladen"].append([basis_.get_node(NodePath(an.track_get_path(i).get_concatenated_names())), an, i])
+				d["trede"] = _trede(d)
+				deuren.append(d)
+		if kop:
+			var pa := ap.get_animation("Personeelsdeur_open")
+			for k in ["L", "R"]:
+				var d := {"r": r, "c": (maten["personeelsdeur"][0] + maten["personeelsdeur"][1]) * 0.5, "e": 1.0 if k == "L" else -1.0, "open": 0.0, "wil": false, "tijd": 0.0, "bladen": [], "half": 0.47}
+				for i in pa.get_track_count():
+					if String(pa.track_get_path(i)).contains("Rijtuig_%d_Personeelsdeur_%s" % [r["nr"], k]):
+						d["bladen"].append([basis_.get_node(NodePath(pa.track_get_path(i).get_concatenated_names())), pa, i])
+				d["trede"] = _trede(d)
+				pers.append(d)
+		for t in find_children("Rijtuig_%d_Tussendeur_*" % r["nr"], "Node3D", true, false):
+			tussen.append({"r": r, "c": t.get_meta("x"), "e": t.get_meta("y"), "n": t, "p0": t.position, "open": 0.0, "draait": false})
+		for t in find_children("Rijtuig_%d_Cabinedeur" % r["nr"], "Node3D", true, false):
+			tussen.append({"r": r, "c": 8.3, "e": -0.6, "n": t, "p0": t.position, "open": 0.0, "draait": true})
+		for s in find_children("Rijtuig_%d_Stoelen" % r["nr"], "MultiMeshInstance3D", true, false):
+			var pl: Array = s.get_meta("plekken")
+			for i in pl.size():      # opnieuw zetten: een import zonder beeldscherm bewaart ze niet in de MultiMesh
+				s.multimesh.set_instance_transform(i, pl[i])
+			for t in pl:
+				var v := trein_maat(r, t.origin.x, t.origin.y)
+				zitplekken.append([v.x, v.y, (-1.0 if t.basis.x.x > 0.0 else 1.0) * (-1.0 if r["gedraaid"] else 1.0)])
+		_loopvakken(r)
+		_licht(r)
+	_pan = ap.get_animation("Stroomafnemer_op")
+	for i in _pan.get_track_count():
+		_pan_sporen.append([basis_.get_node(NodePath(_pan.track_get_path(i).get_concatenated_names())), i, _pan.track_get_type(i)])
+	stroomafnemers(0.0)
+	for n in ["poort_deur", "poort_goed", "poort_fout"]:
+		var a := AudioStreamPlayer3D.new()
+		a.stream = load("res://geluid/%s.wav" % n)
+		a.volume_db = -9.0
+		a.max_distance = 30.0
+		add_child(a)
+		_geluid[n] = a
+
+
+## Rijtuigmaten naar treinmaten (m, d).
+static func trein_maat(r: Dictionary, c: float, e: float) -> Vector2:
+	return Vector2(r["x"] + (r["lengte"] - c if r["gedraaid"] else c), -e if r["gedraaid"] else e)
+
+
+static func rijtuig_maat(r: Dictionary, m: float, d: float) -> Vector2:
+	var c: float = m - r["x"]
+	return Vector2(r["lengte"] - c, -d) if r["gedraaid"] else Vector2(c, d)
+
+
+## Routematen (x, y, z) naar treinmaten (m, d, h) en terug.
+func lokaal(plek: Vector3) -> Vector3:
+	var q := to_local(Vector3(plek.x, plek.z, -plek.y))
+	return Vector3(-q.x, q.z, q.y)
+
+
+func wereldplek(m: float, d: float, h: float) -> Vector3:
+	var g := to_global(Vector3(-m, h, d))
+	return Vector3(g.x, -g.z, g.y)
+
+
+## Waar je binnen mag lopen, naar de indeling in hs-nimbus-binnen.js (addBinnen, schot, bistro).
+func _loopvakken(r: Dictionary) -> void:
+	var L: float = r["lengte"]
+	var kop: bool = r["nr"] == 1 or r["nr"] == 8
+	var eerste: bool = int(r["klasse"]) == 1
+	var a := 10.9 if kop else 2.4
+	var b := L - 2.4
+	var ais := 0.3 if eerste else 0.0
+	var gang := 0.24 if eerste else 0.15       # halve breedte van het gangpad, min je eigen ruimte
+	var v: Array = []
+	var bl: Array = []
+	var vak := func(c0: float, c1: float, e0: float, e1: float): v.append(Rect2(c0, e0, c1 - c0, e1 - e0))
+	vak.call(b - 0.3, b + 0.3, ais - 0.2, ais + 0.2)                   # door het schot
+	vak.call(b + 0.22, L - 0.25, -1.12, 1.12)                          # balkon
+	vak.call(L - 0.5, L + maten["gap"] * 0.5 + 0.1, -0.2, 0.2)         # vouwbalg
+	if kop:
+		vak.call(8.55, a - 0.25, -1.12, 1.12)      # dienstruimte achter de cabine
+		vak.call(7.9, 8.8, -0.76, -0.44)           # cabinedeur
+		vak.call(5.95, 8.08, -0.95, 0.95)          # cabine
+		bl.append(Rect2(5.9, -0.42, 0.72, 0.84))   # machinistenstoel
+		vak.call(a + 0.25, b, ais - gang, ais + gang)
+	else:
+		vak.call(-maten["gap"] * 0.5 - 0.1, 0.5, -0.2, 0.2)
+		vak.call(0.25, a - 0.22, -1.12, 1.12)
+		vak.call(a - 0.3, a + 0.3, ais - 0.2, ais + 0.2)
+		if r["bistro"]:
+			vak.call(a, 10.4, ais - gang, ais + gang)
+			vak.call(10.1, 10.7, ais - 0.2, ais + 0.2)
+			vak.call(10.62, b - 0.22, -1.12, 1.12)
+			bl.append(Rect2(b - 5.4 - 0.15, 0.38, 4.7, 1.0))        # toog
+			for i in 3:
+				for e in [-1.0, 0.35 - (0.55 if i else 0.0)]:
+					var c := 10.4 + 1.2 + i * (b - 5.4 - 10.4 - 0.4) / 2.2
+					bl.append(Rect2(c - 0.4, e - 0.4, 0.8, 0.8))    # statafel
+		else:
+			vak.call(a, b, ais - gang, ais + gang)
+	_vakken[r["nr"]] = v
+	_blokken[r["nr"]] = bl
+
+
+func _licht(r: Dictionary) -> void:
+	for f in [0.3, 0.52, 0.74, 0.93]:
+		var v := trein_maat(r, r["lengte"] * f + (2.0 if r["nr"] in [1, 8] and f < 0.5 else 0.0), 0.0)
+		var l := OmniLight3D.new()
+		l.position = Vector3(-v.x, 3.2, v.y)
+		l.light_color = Color(1.0, 0.94, 0.85)
+		l.light_energy = 0.75
+		l.light_specular = 0.2
+		l.omni_range = 5.0
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 34.0
+		l.distance_fade_length = 12.0
+		add_child(l)
+
+
+## Uitschuifbare treden: de vloer ligt 76 cm boven het perron.
+func _trede(d: Dictionary) -> Node3D:
+	var v := trein_maat(d["r"], d["c"], d["e"])
+	var h := Node3D.new()
+	h.position = Vector3(-v.x, 0, 0)
+	h.visible = false
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.55, 0.57, 0.60)
+	m.metallic = 0.7
+	m.roughness = 0.45
+	var g := StandardMaterial3D.new()
+	g.albedo_color = Color("ffc917")
+	g.roughness = 0.6
+	var binnen := 1.46
+	for t in TREDEN:
+		for q in [[Vector3(d["half"] * 1.84, 0.04, t[0] - binnen), (t[0] + binnen) * 0.5, t[1] - 0.02, m], [Vector3(d["half"] * 1.84, 0.042, 0.025), t[0] - 0.014, t[1] - 0.019, g]]:
+			var mi := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = q[0]
+			mi.mesh = b
+			mi.material_override = q[3]
+			mi.position = Vector3(0, q[2], signf(v.y) * q[1])
+			h.add_child(mi)
+		binnen = t[0]
+	add_child(h)
+	return h
+
+
+func _kant(d: Dictionary) -> float:
+	return -d["e"] if d["r"]["gedraaid"] else d["e"]
+
+
+## Ligt er een perron voor deze deur?
+func perron(d: Dictionary) -> bool:
+	if not route or not route.wereld:
+		return false
+	var v := trein_maat(d["r"], d["c"], d["e"])
+	var p := wereldplek(v.x, signf(v.y) * 2.2, 0.8)
+	return absf(route.wereld.hoogte(p.x, p.y, 0.9) - 0.65) < 0.1
+
+
+## stand 0..1 van de stroomafnemers, uit de animatie van de site.
+func stroomafnemers(a: float) -> void:
+	if absf(a - _pan_stand) < 0.002:
+		return
+	_pan_stand = a
+	for s in _pan_sporen:
+		if s[2] == Animation.TYPE_POSITION_3D:
+			s[0].position = _pan.position_track_interpolate(s[1], a * _pan.length)
+		elif s[2] == Animation.TYPE_ROTATION_3D:
+			s[0].quaternion = _pan.rotation_track_interpolate(s[1], a * _pan.length)
+
+
+func _stand(d: Dictionary) -> void:
+	for b in d["bladen"]:
+		var a: Animation = b[1]
+		if a.track_get_type(b[2]) == Animation.TYPE_POSITION_3D:
+			b[0].position = a.position_track_interpolate(b[2], d["open"] * a.length)
+		else:
+			b[0].quaternion = a.rotation_track_interpolate(b[2], d["open"] * a.length)
+
+
+func _process(dt: float) -> void:
+	stap(dt)
+
+
+func stap(dt: float) -> void:
+	var F = rijden.Fase
+	var mag: bool = rijden.v < 0.5 and rijden.fase in [F.INSTAPPEN, F.AANGEKOMEN, F.LADEN]
+	for d in deuren:
+		var wil: bool = mag
+		if wil and not d["wil"]:
+			wil = perron(d)
+		if d["open"] > 0.05 and not wil and _in_deur(d):
+			wil = true                      # niet dicht op iemand
+		if wil != d["wil"]:
+			d["wil"] = wil
+		_beweeg(d, dt / (2.6 if wil else DICHT_SEC), dt)
+	for d in pers:
+		d["tijd"] = maxf(0.0, d["tijd"] - dt)
+		d["wil"] = rijden.v < 0.5 and (d["tijd"] > 0.0 or d["open"] > 0.05 and _in_deur(d))
+		_beweeg(d, dt / 1.1, dt)
+	for t in tussen:
+		var bij := false
+		if absf(speler.x) < 1e5 and speler.z > 0.9 and absf(speler.y) < 1.5:
+			var v := trein_maat(t["r"], t["c"], t["e"])
+			bij = absf(speler.x - v.x) < (1.0 if t["draait"] else 1.35) and absf(speler.y - v.y) < 0.75
+		var was: float = t["open"]
+		t["open"] = move_toward(t["open"], 1.0 if bij else 0.0, dt / 0.55)
+		if t["open"] == was:
+			continue
+		if was == 0.0 or was == 1.0:
+			_klink("poort_deur", trein_maat(t["r"], t["c"], t["e"]))
+		var o := smoothstep(0.0, 1.0, t["open"])
+		if t["draait"]:
+			t["n"].rotation.z = -o * 1.5     # de dienstruimte in, zodat hij de stoel niet raakt
+		else:
+			t["n"].position = t["p0"] + Vector3(0, (-0.80 if t["e"] >= 0.0 else 0.80) * o, 0)
+
+
+func _beweeg(d: Dictionary, stapje: float, _dt: float) -> void:
+	var was: float = d["open"]
+	d["open"] = move_toward(d["open"], 1.0 if d["wil"] else 0.0, stapje)
+	if d["open"] == was:
+		return
+	_stand(d)
+	var v := trein_maat(d["r"], d["c"], d["e"])
+	if was == 0.0 or was == 1.0:
+		_klink("poort_deur", v)
+		if was == 0.0:
+			d["met_trede"] = perron(d)
+	d["trede"].visible = d["open"] > 0.03 and d.get("met_trede", false)
+	d["trede"].position.z = -signf(v.y) * 0.42 * (1.0 - clampf(d["open"] * 2.5, 0.0, 1.0))
+
+
+func _klink(n: String, v: Vector2) -> void:
+	# alleen wat je kunt horen: 28 deuren tegelijk is één geluid genoeg
+	if _geluid.has(n) and (not _geluid[n].playing or _geluid[n].get_playback_position() > 0.1):
+		if absf(speler.x) > 1e5 or absf(speler.x - v.x) < 12.0:
+			_geluid[n].position = Vector3(-v.x, 1.8, v.y)
+			_geluid[n].play()
+
+
+func _in_deur(d: Dictionary) -> bool:
+	var v := trein_maat(d["r"], d["c"], d["e"])
+	return absf(speler.x - v.x) < 0.7 and speler.y * signf(v.y) > 0.95 and speler.y * signf(v.y) < 1.95 and speler.z < 2.5
+
+
+## Open deur waar je nu in staat (of null). half = hoe ver uit het midden je mag.
+func _doorgang(m: float, d: float) -> Variant:
+	if absf(d) < 0.9 or absf(d) > 1.95:
+		return null
+	for q in deuren + pers:
+		if q["open"] > 0.85:
+			var v := trein_maat(q["r"], q["c"], q["e"])
+			if signf(v.y) == signf(d) and absf(m - v.x) < q["half"] - R + 0.03:
+				return q
+	return null
+
+
+## Kan je hier niet staan? q = (m, d, h) van je voeten.
+func vast(q: Vector3) -> bool:
+	if q.z > 3.45 or q.x < -0.35 or q.x > maten["lengte"] + 0.35 or absf(q.y) > 1.45 + 0.3:
+		return false
+	if _doorgang(q.x, q.y) != null:
+		return false
+	for r in maten["rijtuigen"]:
+		if q.x < r["x"] - 0.6 or q.x > r["x"] + r["lengte"] + 0.6:
+			continue
+		var c := rijtuig_maat(r, q.x, q.y)
+		if _vakken[r["nr"]].any(func(v): return v.has_point(c)) and not _blokken[r["nr"]].any(func(v): return v.has_point(c)):
+			var dicht := false
+			for t in tussen:           # een deur die nog niet open is
+				if t["r"] == r and absf(c.x - t["c"]) < 0.22 and t["open"] < 0.6:
+					dicht = true
+			if not dicht:
+				return false
+	return true
+
+
+## Vloer van de trein of een trede op deze plek, in wereldhoogte; NAN als je er niet op staat.
+func hoogte(q: Vector3) -> float:
+	if q.z > 3.45 or q.x < 0.0 or q.x > maten["lengte"] or absf(q.y) > TREDEN[1][0]:
+		return NAN
+	if absf(q.y) < 1.46:
+		return RAIL + VLOER + (0.10 if cabine(q) else 0.0)
+	var d = _doorgang(q.x, q.y)
+	if d == null or not d.get("met_trede", false):
+		return NAN
+	return RAIL + (TREDEN[0][1] if absf(q.y) < TREDEN[0][0] else TREDEN[1][1])
+
+
+func binnen(q: Vector3) -> bool:
+	return q.x > 0.0 and q.x < maten["lengte"] and absf(q.y) < 1.46 and q.z > 0.5 and q.z < 3.4
+
+
+## In een cabine (voor of achter)?
+func cabine(q: Vector3) -> bool:
+	return q.x < 8.3 or q.x > maten["lengte"] - 8.3
+
+
+## Personeelsdeur vlakbij, van binnen of van buiten (ook vanaf de grond).
+func personeelsdeur(q: Vector3) -> Variant:
+	for d in pers:
+		var v := trein_maat(d["r"], d["c"], d["e"])
+		if absf(q.x - v.x) < 1.1 and q.y * signf(v.y) > 0.35 and q.y * signf(v.y) < 3.2 and q.z < 2.2:
+			return d
+	return null
+
+
+func open_pers(d: Dictionary, goed: bool) -> void:
+	_klink("poort_goed" if goed else "poort_fout", trein_maat(d["r"], d["c"], d["e"]))
+	if goed:
+		d["tijd"] = 5.0
+
+
+## Dichtstbijzijnde stoel, of leeg.
+func stoel(q: Vector3) -> Array:
+	var best := []
+	var af := 0.95
+	for s in zitplekken:
+		var a := Vector2(s[0] - q.x, s[1] - q.y).length()
+		if a < af:
+			af = a
+			best = s
+	return best
+
+
+## Waar in de trein ben je? Voor de regel bovenin.
+func plaatsnaam(q: Vector3) -> String:
+	if cabine(q):
+		return "Cabine"
+	for r in maten["rijtuigen"]:
+		if q.x >= r["x"] - 0.45 and q.x <= r["x"] + r["lengte"] + 0.45:
+			var c := rijtuig_maat(r, q.x, q.y).x
+			if r["nr"] in [1, 8] and c < 10.9:
+				return "Dienstruimte"
+			return "Rijtuig %d · %s" % [r["nr"], "bistro" if r["bistro"] and c > 10.4 else ("%de klas" % int(r["klasse"]) + (" · stiltecoupé" if r["stilte"] else ""))]
+	return ""
