@@ -256,6 +256,26 @@ func poortje():
 	return null
 
 
+## Sta je bij een trein die zijn eigen dienst rijdt? Die is dicht, maar je kunt wel zelf zo'n trein nemen (M). "" = geen.
+func _dienst_trein() -> String:
+	var v = rijden.rijweg.verkeer if rijden.rijweg and not rijden.trein.binnen(in_trein()) else null
+	var k: String = v.soort_bij(plek.x, plek.y) if v else ""
+	return k if rijden.trein.SOORTEN.has(k) else ""
+
+
+## M te voet: een andere trein op jouw spoor. Naast een trein van de dienstregeling: net zo een.
+func kies_trein(stap: int) -> bool:
+	var t = rijden.trein
+	if t.binnen(in_trein()):
+		zeg("Stap eerst uit, dan kun je een andere trein kiezen (of kies hem op de bok)")
+		return false
+	if not rijden.rijweg.materieel(stap, _dienst_trein()):
+		zeg(rijden.melding.text)
+		return false
+	zeg("%s staat klaar op spoor %d. E bij een deur of bij de cabine" % [t.SOORTEN[t.soort][0], rijden.rijweg.sp], 5.0)
+	return true
+
+
 ## Sta je bij een geparkeerde trein in het Technicentre? Dan het spoor, anders 0.
 func _tc_trein() -> int:
 	if not rijden.rijweg or not rijden.rijweg.parkeer or not hs_kaart or rijden.trein.binnen(in_trein()):
@@ -460,6 +480,8 @@ func _process(dt: float) -> void:
 		_tip.text = "E = koppeling %s" % ("in en boegdeuren dicht" if rijden.trein.kop[rijden.trein.bij_neus(in_trein())]["wil"] else "uit")
 	elif rijden.trein.binnen(in_trein()) and not rijden.trein.stoel(in_trein()).is_empty():
 		_tip.text = "E = gaan zitten"
+	elif _dienst_trein() != "":
+		_tip.text = "Deze %s rijdt zijn eigen dienst en is dicht · M = zelf met een %s rijden, op jouw spoor %d" % [rijden.trein.SOORTEN[_dienst_trein()][0], rijden.trein.SOORTEN[_dienst_trein()][0], rijden.rijweg.sp]
 	elif poortje() != null:
 		_tip.text = "E = HS-Kaart scannen" if hs_kaart else ("E = kaartje scannen" if kaartje else "Je hebt een kaartje nodig · K = HS-Kaart pakken")
 	elif bij_automaat() and not hs_kaart and not kaartje:
@@ -492,6 +514,10 @@ func _input(e: InputEvent) -> void:
 				van_buiten = true
 		else:
 			zeg("Uniform: " + ik.wissel_pak())
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M and rijden.rijweg:
+		kies_trein(-1 if e.shift_pressed else 1)
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_K:

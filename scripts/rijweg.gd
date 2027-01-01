@@ -217,13 +217,13 @@ func _soort(k: String) -> void:
 
 
 ## Een andere soort trein laten klaarzetten (M), op de plek van de jouwe: aan een perron of in het Technicentre, bij stilstand en zonder rijweg.
-func materieel(stap := 1) -> bool:
+func materieel(stap := 1, soort := "") -> bool:
 	if actief or rijden.v > 0.5 or rijden.dubbel:
 		rijden.zeg("Een andere trein kiezen kan bij stilstand, zonder rijweg en met één stel")
 		return false
 	var s: Array = trein.SOORTEN.keys()
 	var af: float = rijden.pos - rijden.kopmaat()
-	_soort(s[posmod(s.find(trein.soort) + stap, s.size())])
+	_soort(soort if soort != "" else s[posmod(s.find(trein.soort) + stap, s.size())])
 	stel = 1
 	rijden.pos = af + rijden.kopmaat()
 	rijden.stopbord = float(rijden.haltes[rijden.halte].get("stop", float(rijden.haltes[rijden.halte]["x"]) + rijden.kopmaat()))

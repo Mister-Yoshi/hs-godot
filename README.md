@@ -67,7 +67,7 @@ De vorm van de bovenleiding volgt vanzelf uit de spanning in HS Net (`e` per por
 - **J** = bij stilstand springen naar 4,5 km voor de volgende halte (HSL: 7,5 km). **R** = terug naar het laatste station. **ALARM** = noodoproep, met volle rem.
 - **U** = tweede stel aan- of afkoppelen, aan het perron. Hoe lang je trein ook is, het midden hoort midden op het perron. Het tweede stel is dicht: kopmaken doe je dan met **Enter** (je loopt over het perron). De perrons zijn 430 m lang.
 - **Stoppen** doe je voor het uitrijsein: er staan geen stopborden meer. Rijd je een rood sein voorbij, dan is de rit voorbij. Je mag overal langs het perron stilstaan, als de hele trein er maar langs staat.
-- **M** (en **Shift + M**) = een andere trein, bij stilstand zonder rijweg: zie *Alle HS-treinen*.
+- **M** (en **Shift + M**) = een andere trein op jouw spoor, op de bok of te voet, bij stilstand zonder rijweg. Te voet naast een trein van de dienstregeling (die is dicht): je krijgt zelf net zo een. Zie *Alle HS-treinen*.
 - **Lordran en Anor Londo** hebben, zoals Noorderkempen, twee doorgaande middensporen en twee perronsporen aan de buitenkant. Stopt je lijn er niet, dan rijd je er met 160 rechtdoor.
 - **Snelheden**: 160 op het gewone net en 450 op de HSL; langzamer alleen waar een wissel of HS Net dat vraagt.
 - **C** = vrije camera (te voet: eerst jezelf zien, dan vrij). **WASD** vliegen, **Q**/**E** omlaag en omhoog, **Shift** sneller, muiswiel = snelheid, **L** = meerijden met de trein of los, **C** = terug.

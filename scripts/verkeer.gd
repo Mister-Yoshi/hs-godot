@@ -787,6 +787,14 @@ func raak(x: float, y: float, z: float) -> bool:
 	return false
 
 
+## Welke soort trein staat hier stil, op een paar stappen afstand? "" = geen.
+func soort_bij(x: float, y: float) -> String:
+	for t in treinen:
+		if absf(x - t["x"]) < t["rit"]["lang"] * 0.5 + 1.0 and not t["wacht"] and absf(y - _y(t["s"], x)) < 3.6 and not _elders(t["s"], x):
+			return t["rit"]["mt"]
+	return ""
+
+
 ## Rijdt hij hier op een andere lijn dan jij?
 func _elders(s: Dictionary, x: float) -> bool:
 	if not s.has("baan"):
