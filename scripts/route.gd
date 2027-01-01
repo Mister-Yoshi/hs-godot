@@ -42,6 +42,14 @@ func _ready() -> void:
 	bouw()
 
 
+## In de editor rijdt er niets en staat de trein gewoon op de x-as. De wereld ligt op de kompasrichting van de kaart, dus die draait daar mee,
+## zodat de trein op zijn spoor staat. Dit wordt niet in de scène bewaard; in de game zet trein.gd de trein op het spoor.
+func recht_voor_editor() -> void:
+	if stroom:
+		stroom.transform = Transform3D.IDENTITY
+		stroom.transform = punt(0.0, 0.0, 0.0).affine_inverse()
+
+
 ## Waar ligt (x langs de route, y links, z hoog) in de wereld, en hoe is de baan daar gedraaid?
 func punt(x: float, y: float, z: float) -> Transform3D:
 	return stroom.punt(x, y, z) if stroom else Transform3D(Basis.IDENTITY, Vector3(x, z, -y))
@@ -156,6 +164,8 @@ func bouw() -> void:
 	if oud:
 		remove_child(oud)
 		oud.free()
+	if stroom:                    # opnieuw bouwen: de vorige wereld eerst weg
+		stroom.free()
 	stroom = null
 	var g := Node3D.new()
 	g.name = "Gebouwd"
@@ -173,6 +183,8 @@ func bouw() -> void:
 		gewest = Gewest.lees(j)
 		var b0: Dictionary = j["begin"]
 		nieuwe_rit(gewest.rit([b0["station"], _eerste(b0["station"])], int(b0["spoor"])), 0.0)
+		if Engine.is_editor_hint():
+			recht_voor_editor()
 		return
 	knip()
 	kopeinde()
