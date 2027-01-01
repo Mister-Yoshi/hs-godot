@@ -53,13 +53,13 @@ func _plan(V: Dictionary) -> void:
 	var vi := -1
 	for t in V["treinen"]:
 		vi += 1
-		if not _maten.has(t["mt"]):
+		if not _maten.has(t["mt"]) or vi == rijden.rijweg.dienst.vi:      # die dienst rijd jij zelf
 			continue
 		var K: Array = t["k"]
 		if not K.any(func(k): return k != null and plek.has(int(k[0]))):
 			continue
 		# de Nimbus die nu van jouw spoor hoort te vertrekken: dat ben jij zelf
-		if t["mt"] == "nimbus" and K.any(func(k): return k != null and plek.get(int(k[0]), -1) == 0 and int(k[3]) == int(R["stations"][0]["sp"]) and k[1] * 60.0 < klok + 2400.0 and k[2] * 60.0 > klok - 600.0):
+		if rijden.rijweg.dienst.vi < 0 and t["mt"] == "nimbus" and K.any(func(k): return k != null and plek.get(int(k[0]), -1) == 0 and int(k[3]) == int(R["stations"][0]["sp"]) and k[1] * 60.0 < klok + 2400.0 and k[2] * 60.0 > klok - 600.0):
 			continue
 		var stukken := _stukken(K, plek, V)
 		if stukken.is_empty():
@@ -547,7 +547,7 @@ func _neem(t: Dictionary, zones: Array) -> bool:
 func _jij() -> Array:
 	var uit := []
 	if not _speler_rijdt():
-		return uit
+		return _claim if klok < _claim_tot else uit
 	if R.has("rang"):                 # rangeren naar of van het Technicentre: tot je helemaal op het uitrijspoor staat
 		var g: Dictionary = R["rang"]
 		if not g["erin"] or rijden.pos - rijden.lang() < R["stations"][g["i"]]["x"] + Gewest.TC_WISSEL + 60.0:
@@ -563,7 +563,9 @@ func _jij() -> Array:
 	return uit
 
 
-## Houdt een andere trein jouw vertrek tegen? Dan zijn lijn, anders "".
+## Houdt een andere trein jouw vertrek tegen? Dan zijn lijn, anders "". Wie het vraagt, staat daarna in de rij: nieuwe treinen gaan niet meer voor.
+var _claim: Array = []
+var _claim_tot := 0.0
 func blokkeert(i: int) -> String:
 	var kant := 1
 	var m: float = Gewest.MAIN[0]
@@ -571,12 +573,15 @@ func blokkeert(i: int) -> String:
 		i = R["rang"]["i"]
 		kant = R["rang"]["k"]
 		m = R["rang"]["m"]
-	var y: float = R["stations"][i]["y"]
+	var nodig := [[i, kant, m, float(R["stations"][i]["y"])]]
+	if not R.has("rang"):
+		nodig.append([i, 2 * kant, 1.0, float(_tak_jij(i, 1))])
 	for q in _slot:
-		if q[0] == i and q[1] == kant and _kruist(m, y, q[2], q[3]):
-			return _lijn(q[4]["rit"], q[4]["s"])
-		if q[0] == i and q[1] == 2 * kant and not R.has("rang") and _kruist(1.0, float(_tak_jij(i, 1)), q[2], q[3], 2):
-			return _lijn(q[4]["rit"], q[4]["s"])
+		for z in nodig:
+			if q[0] == z[0] and q[1] == z[1] and _kruist(z[2], z[3], q[2], q[3], z[1]):
+				_claim = nodig
+				_claim_tot = klok + 120.0
+				return _lijn(q[4]["rit"], q[4]["s"])
 	return ""
 
 
@@ -789,10 +794,24 @@ func raak(x: float, y: float, z: float) -> bool:
 
 ## Welke soort trein staat hier stil, op een paar stappen afstand? "" = geen.
 func soort_bij(x: float, y: float) -> String:
+	var best := ""
+	var af := 3.6
 	for t in treinen:
-		if absf(x - t["x"]) < t["rit"]["lang"] * 0.5 + 1.0 and not t["wacht"] and absf(y - _y(t["s"], x)) < 3.6 and not _elders(t["s"], x):
-			return t["rit"]["mt"]
-	return ""
+		if absf(x - t["x"]) < t["rit"]["lang"] * 0.5 + 1.0 and not t["wacht"] and absf(y - _y(t["s"], x)) < af and not _elders(t["s"], x):
+			af = absf(y - _y(t["s"], x))
+			best = t["rit"]["mt"]
+	return best
+
+
+## De trein van de dienstregeling die hier stilstaat aan het perron, of {}.
+func bij(x: float, y: float) -> Dictionary:
+	var best := {}
+	var af := 3.6
+	for t in treinen:
+		if t["s"]["soort"] == "staat" and not t["wacht"] and absf(t["v"]) < 0.1 and absf(x - t["x"]) < t["rit"]["lang"] * 0.5 + 1.0 and absf(y - float(t["s"]["y"])) < af:
+			af = absf(y - float(t["s"]["y"]))
+			best = t
+	return best
 
 
 ## Rijdt hij hier op een andere lijn dan jij?

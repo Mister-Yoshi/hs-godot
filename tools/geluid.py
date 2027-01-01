@@ -121,3 +121,10 @@ bewaar("werk_1", ruimte(klink(.7, [(1130, 1), (1790, .5), (2870, .3)], 9, 2600))
 bewaar("werk_2", ruimte(np.concatenate([klink(.16, [(420, 1), (980, .5)], 30, 1500) * a for a in (.7, 1, .85)])), .6)      # drie tikken met een hamer
 q = t(.75); bewaar("werk_3", ruimte(ruis(.75, lambda f: band(f, 1300, .6)) * (.5 + .5 * np.sign(np.sin(2 * np.pi * 27 * q))) * np.minimum(np.minimum(q / .05, 1), (.75 - q) / .08) + .5 * np.sin(2 * np.pi * 190 * q) * np.minimum((.75 - q) / .08, 1)), .5)      # slagmoersleutel
 bewaar("werk_4", ruimte(klink(.9, [(74, 1.2), (151, .6), (310, .25)], 7, 500, .6)), .6)                      # iets zwaars op de vloer
+
+# --- dieselmotor (GTW en WINK): stationair toerental, geluid.gd draait hem hoger bij vermogen ---
+r = np.random.default_rng(2627); F0 = 38.0; S = 4.0; T = t(S); N = int(F0 * S); x = np.zeros(len(T))
+for k in range(N):                                  # elke verbranding een klap, per cilinder net iets anders
+    c = k % 6; p = (T - k / F0) % S; x += (1 + .18 * np.sin(c * 2.1) + .05 * r.normal()) * np.exp(-p * 52) * (np.sin(2 * np.pi * 74 * p) + .55 * np.sin(2 * np.pi * 152 * p + c) + .22 * np.sin(2 * np.pi * 410 * p))
+x = norm(x) + .22 * ruis(S, lambda f: band(f, 260, .7) + .4 * band(f, 1300, .6)) + .10 * np.sin(2 * np.pi * heel(880, S) * T)     # en de turbo
+bewaar("diesel", x, .7)

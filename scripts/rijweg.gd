@@ -35,6 +35,7 @@ var stel := 1                 # nummer van jouw trein
 var spoor_keus := 0           # gekozen spoor, in het Technicentre of aan het perron
 var parkeer: Node3D           # de geparkeerde treinen (scripts/vloot.gd)
 var _treinen := {}
+var dienst                    # diensten van HS Net en de automatische machinist (scripts/dienst.gd)
 var _stop := ""               # hoe netjes je stopte, voor de volgende melding
 
 
@@ -51,12 +52,20 @@ func begin(r) -> void:
 	var pad: String = String(route.route_bestand).replace("gewest-", "verkeer-")
 	if FileAccess.file_exists(pad):
 		_treinen = JSON.parse_string(FileAccess.get_file_as_string(pad))
+	dienst = preload("res://scripts/dienst.gd").new()
+	dienst.name = "Dienst"
+	dienst.w = self
+	add_child(dienst)
 	_verkeer()
 	dag = preload("res://scripts/dag.gd").new()
 	dag.name = "Dag"
 	add_child(dag)
 	dag.begin(self)
 	_plan_tijden()
+	var vb = preload("res://scripts/vertrekbord.gd").new()
+	vb.name = "Vertrekborden"
+	add_child(vb)
+	vb.begin(self)
 	_vp = SubViewport.new()
 	_vp.size = Vector2i(800, 600)
 	_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -223,6 +232,7 @@ func materieel(stap := 1, soort := "") -> bool:
 		return false
 	var s: Array = trein.SOORTEN.keys()
 	var af: float = rijden.pos - rijden.kopmaat()
+	dienst.stop()
 	_soort(soort if soort != "" else s[posmod(s.find(trein.soort) + stap, s.size())])
 	stel = 1
 	rijden.pos = af + rijden.kopmaat()
@@ -237,6 +247,8 @@ var _plan: Array = []
 func _plan_tijden() -> void:
 	_plan.clear()
 	if not rijden.rit.has("legs"):
+		return
+	if dienst.plan_tijden(_plan):
 		return
 	var t := ceilf(nu() / 60.0) * 60.0 + 60.0
 	_plan.append(t)
@@ -328,6 +340,7 @@ func vraag(naar: String) -> bool:
 	var k := keus(naar)
 	zeg("ik", "Verkeersleiding, %s in %s. Rijweg naar %s%s graag." % [meld, naam(plaats), naam(naar), ", spoor %d," % k if k else ""])
 	doel = naar
+	dienst.stop()
 	_straks = func(): _antwoord(b)
 	_tel = 1.4
 	return true
@@ -353,6 +366,7 @@ func _volgend_deel() -> void:
 	wacht_kop = _voor(delen[0]) != trein.bezet
 	if wacht_kop:
 		return
+	var mee: Array = dienst.aan_boord()
 	var deel: Array = delen.pop_front()
 	var nieuw := _voor(deel)
 	var af: float = rijden.pos - float(rijden.haltes[_hier()]["x"]) - rijden.kopmaat()   # zoveel naast het stopbord staan we
@@ -374,6 +388,7 @@ func _volgend_deel() -> void:
 	_plan_tijden()
 	_sein(0, vrij())
 	rijden.hendel = 0
+	dienst.weer_aan_boord(mee, om)
 	if rijden.klaar:
 		rijden.start()
 
@@ -404,7 +419,9 @@ func _sein(i: int, aan: bool) -> void:
 ## De machinist gaat zitten in cabine nr.
 func neem_plaats(nr: int) -> void:
 	if nr != trein.bezet:
+		var mee: Array = dienst.aan_boord()
 		trein.neem_plaats(nr, rijden.cabine.bok)
+		dienst.weer_aan_boord(mee, false)
 	if actief and wacht_kop and _voor(delen[0]) == nr:
 		zeg("vl", "%s, je mag vertrekken naar %s. Goede reis." % [meld, naam(delen[0][1])])
 		_volgend_deel()
@@ -491,6 +508,7 @@ func aangekomen(af: float) -> void:
 		rijden.zeg(stop + " Kopmaken: %s" % ("Enter = over het perron naar de andere kop" if rijden.dubbel else "E = opstaan, loop door de trein naar de andere cabine"))
 	else:
 		actief = false
+		dienst.klaar()
 		log.clear()
 		zeg("vl", "%s, welkom in %s. Vraag een nieuwe rijweg als je verder wilt." % [meld, h["naam"]])
 		rijden.zeg(stop + " T = GSM-R voor je volgende rijweg")
@@ -503,6 +521,11 @@ func aangekomen(af: float) -> void:
 func toets(k: int) -> bool:
 	if k == KEY_T:
 		toon(not open())
+		return true
+	if k == KEY_Y:
+		dienst.zet_auto(not dienst.auto)
+		return true
+	if k == KEY_J and dienst.vooruit():
 		return true
 	if k == KEY_M:
 		materieel(-1 if Input.is_key_pressed(KEY_SHIFT) else 1)

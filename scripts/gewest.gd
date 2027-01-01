@@ -170,6 +170,7 @@ func afstand(pad: Array) -> float:
 ## hsl = false: je trein mag de HSL niet op (geen HCTS), dan de kortste weg over het gewone net, als die er is.
 var hsl := true
 var meld := "HST 151"
+var wens := {}        # dienst uit de dienstregeling (dienst.gd): station -> spoor waar je stopt, 0 = je rijdt er door. Leeg = zelf rijden
 func delen(van: String, naar: String) -> Array:
 	if van == "tc" or naar == "tc":
 		return [[van, naar]] if tc_station() in [van, naar] else []
@@ -179,6 +180,11 @@ func delen(van: String, naar: String) -> Array:
 			if vak(pad[i - 1], pad[i])["hsl"]:
 				pad = _gewoon(van, naar)
 				break
+	return knip(pad)
+
+
+## Een pad geknipt waar je moet kopmaken.
+func knip(pad: Array) -> Array:
 	if pad.size() < 2:
 		return []
 	var uit := []
@@ -214,6 +220,17 @@ func _gewoon(van: String, naar: String) -> Array:
 				if not b in open_:
 					open_.append(b)
 	return []
+
+
+## Het spoor dat het dichtst bij de doorgaande lijn ligt: daar rijdt een trein die niet stopt.
+static func _rechtst(n: int, o: int) -> int:
+	var ys := emplacement(n)
+	var best := 0
+	for k in n:
+		var y: float = ys[k] if o > 0 else MAIN[1] - ys[k]
+		if absf(y - MAIN[0]) < absf((ys[best] if o > 0 else MAIN[1] - ys[best]) - MAIN[0]):
+			best = k
+	return best + 1
 
 
 ## Welke kant (vaste ligging: +1 = voor) ga je op als je hier naar `naar` vertrekt?
@@ -511,9 +528,12 @@ func rit(pad: Array, sp0: int, sp1 := 0, wereld := "") -> Dictionary:
 		s["n"] = maxi(int(s["n"]), int(s["sp"]))
 		s["i"] = i
 		s["door"] = mid
-		s["rijdt_door"] = mid and i > 0 and i < N - 1 and wereld == ""
+		var w: int = wens.get(pad[i], 0 if mid else -1) if wereld == "" and i > 0 else -1
+		if w > 0:
+			s["sp"] = mini(w, 2 if mid else int(s["n"]))
+		s["rijdt_door"] = w == 0 and i < N - 1
 		if s["rijdt_door"]:
-			s["sp"] = 0
+			s["sp"] = 0 if mid else _rechtst(s["n"], o)
 		var ys: Array = ZIJSPOOR if mid else emplacement(s["n"])
 		s["ys"] = ys if o > 0 else ys.map(func(v): return MAIN[1] - v)
 		s["maat"] = maat(ys)

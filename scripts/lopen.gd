@@ -25,6 +25,8 @@ var _snel := Vector2.ZERO
 var _val := 0.0
 var _op_grond := true
 var _yaw := 0.0
+var _lok_trein := Vector3(1e6, 0, 0)      # je plek in de trein, zodat je meegaat als hij rijdt
+var _neus := 0.0
 var _pitch := 0.0
 var _stap := 0.0
 var _voet := 0
@@ -87,12 +89,59 @@ func _ready() -> void:
 
 
 func kan_uit() -> bool:
-	return not te_voet and rijden.v < 0.5 and rijden.fase != rijden.Fase.DEUREN and rijden.fase != rijden.Fase.LADEN or _zonder_dmi()
+	return not te_voet and rijden.rijweg != null and rijden.rijweg.dienst.auto or not te_voet and rijden.v < 0.5 and rijden.fase != rijden.Fase.DEUREN and rijden.fase != rijden.Fase.LADEN or _zonder_dmi()
 
 
 ## Zonder de DMI (add-on ontbreekt) staat de trein altijd stil: dan kun je ook gewoon rondlopen.
 func _zonder_dmi() -> bool:
 	return not te_voet and rijden.webview == null and rijden.v < 0.5
+
+
+## Sta op deze plek in de trein (treinmaten).
+func zet_in_trein(q: Vector3) -> void:
+	plek = _uit_trein(q)
+	_lok_trein = q
+
+
+## De plek in de wereld bij treinmaten q: precies het omgekeerde van trein.lokaal().
+func _uit_trein(q: Vector3) -> Vector3:
+	var t = rijden.trein
+	var x: float = t.neus - (q.x if t.voor == 1 else t.STEL - q.x)
+	return Vector3(x, rijden.spoor_y(x + rijden.bouw_van) - (q.y if t.voor == 1 else -q.y), q.z + t.RAIL)
+
+
+## Instappen in een trein van de dienstregeling (dienst.gd): zelf = meteen op de bok, anders door de dichtstbijzijnde deur naar binnen.
+func neem_dienst(zelf: bool) -> bool:
+	var d: Dictionary = rijden.rijweg.dienst.bij(plek) if rijden.rijweg else {}
+	if not d.has("pad"):
+		return false
+	if zelf and not hs_kaart:
+		zeg("Alleen voor personeel. Pak je HS-Kaart (K)")
+		return false
+	var deel: float = (plek.x - float(d["t"]["x"])) * float(d["t"]["kop"])      # zoveel voor het midden van de trein sta je
+	if not rijden.rijweg.dienst.neem(d, zelf):
+		return false
+	if zelf:
+		naar_bok()
+		return true
+	var t = rijden.trein
+	var beste = null
+	var m: float = t.STEL * 0.5 - deel
+	for q in t.deuren:
+		if t.perron(q) and (beste == null or absf(t.trein_maat(q["r"], q["c"], 0.0).x - m) < absf(t.trein_maat(beste["r"], beste["c"], 0.0).x - m)):
+			beste = q
+	var v: Vector2 = t.trein_maat(beste["r"], beste["c"], 0.0) if beste else Vector2(m, 0)
+	zet_in_trein(t._sta_bij(v.x, 0.0, t.VLOER) if not t.H.is_empty() else Vector3(v.x, 0.0, t.VLOER))
+	te_voet = true
+	rijden.te_voet = true
+	_zit = []
+	_snel = Vector2.ZERO
+	_op_grond = true
+	_yaw = PI / 2
+	_cam.make_current()
+	t._klink("poort_deur", v)
+	zeg("Je rijdt mee met %s naar %s. Zoek een plaats" % [d["lijn"], d["naar"]], 6.0)
+	return true
 
 
 ## Opstaan van de bok: je staat achter de stoel in de cabine.
@@ -103,7 +152,7 @@ func uitstappen() -> bool:
 	var ab: Vector3 = t.achter_bok()
 	plek = t.wereldplek(ab.x, ab.y, 0.0)
 	plek.z = t.hoogte(Vector3(ab.x, ab.y, ab.z + 0.1))
-	if rijden.fase == rijden.Fase.RIJDEN and rijden.hendel > -100:   # onderweg: eerst de rem erop
+	if rijden.fase == rijden.Fase.RIJDEN and rijden.hendel > -100 and not (rijden.rijweg and rijden.rijweg.dienst.auto):   # onderweg: eerst de rem erop
 		rijden.hendel = -100
 		rijden.stuur({"hs3d": "lv", "lv": -1.0})
 	te_voet = true
@@ -142,15 +191,19 @@ func in_trein() -> Vector3:
 func instappen() -> bool:
 	if not te_voet or not bij_stoel():
 		return false
-	if rijden.rijweg:
+	if rijden.rijweg and not (rijden.rijweg.dienst.auto and rijden.v > 0.5 and stoel_nr() != rijden.trein.bezet):
 		rijden.rijweg.neem_plaats(stoel_nr())
+	naar_bok()
+	return true
+
+
+func naar_bok() -> void:
 	te_voet = false
 	rijden.te_voet = false
 	rijden.trein.speler = Vector3(1e6, 0, 0)
 	kijken.actief = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	kijken._zet(bok)
-	return true
 
 
 ## Waar je lichaam staat (voeten, kijkrichting), voor personage.gd.
@@ -263,9 +316,19 @@ func _dienst_trein() -> String:
 	return k if rijden.trein.SOORTEN.has(k) else ""
 
 
+func _dienst_tip() -> String:
+	var n: String = rijden.trein.SOORTEN[_dienst_trein()][0]
+	var d: Dictionary = rijden.rijweg.dienst.bij(plek)
+	if d.has("pad"):
+		return "%s naar %s, %s, vertrek %s · E = meerijden · M = zelf rijden" % [d["lijn"], d["naar"], n, rijden.rijweg.dienst.klokt(d["tijden"][d["pad"][0]][1])]
+	return "Deze %s rijdt hier vandaan niet verder · M = zelf met een %s rijden, op jouw spoor %d" % [n, n, rijden.rijweg.sp] if not d.is_empty() else n
+
+
 ## M te voet: een andere trein op jouw spoor. Naast een trein van de dienstregeling: net zo een.
 func kies_trein(stap: int) -> bool:
 	var t = rijden.trein
+	if neem_dienst(true):
+		return true
 	if t.binnen(in_trein()):
 		zeg("Stap eerst uit, dan kun je een andere trein kiezen (of kies hem op de bok)")
 		return false
@@ -360,6 +423,8 @@ func _gebruik() -> String:
 			_pitch = 0.0
 			return "zitten"
 		return ""
+	if rijden.rijweg and not t.binnen(lok) and rijden.rijweg.dienst.bij(plek).has("pad"):
+		return "meerijden" if neem_dienst(false) else "nee"
 	var q = poortje()
 	if q:
 		var uit: String = q.scan(_lok(q), hs_kaart or kaartje)
@@ -433,10 +498,14 @@ func _toon_hand(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	route.wereld.speler = Vector2(plek.x, plek.y) if te_voet else Vector2(1e6, 0)
+	if te_voet and _lok_trein.x < 1e5 and rijden.trein.neus != _neus:      # de trein rijdt: jij gaat mee
+		plek = _uit_trein(_lok_trein)
+	_neus = rijden.trein.neus
 	rijden.trein.speler = in_trein() if te_voet else Vector3(1e6, 0, 0)
 	for q in route.wereld.poortjes:
 		q.stap(dt, _lok(q) if te_voet else Vector3(1e6, 0, 0))
 	if not te_voet:
+		_lok_trein = Vector3(1e6, 0, 0)
 		_tip.text = "E = opstaan" if kan_uit() and get_viewport().get_camera_3d() == bok else ""
 		return
 	if kijken.vrij:
@@ -454,6 +523,7 @@ func _process(dt: float) -> void:
 		plek = Vector3(c.x, c.y, c.z - OOG)
 	else:
 		loop(minf(dt, 0.05), wil, Input.is_key_pressed(KEY_SHIFT) and not kijken.vrij, Input.is_key_pressed(KEY_SPACE) and not kijken.vrij)
+	_lok_trein = in_trein() if rijden.trein.binnen(in_trein()) else Vector3(1e6, 0, 0)
 	_zet_camera()
 	var waar: String = rijden.trein.plaatsnaam(in_trein()) if rijden.trein.binnen(in_trein()) else ""
 	if waar != _waar and info:
@@ -481,7 +551,7 @@ func _process(dt: float) -> void:
 	elif rijden.trein.binnen(in_trein()) and not rijden.trein.stoel(in_trein()).is_empty():
 		_tip.text = "E = gaan zitten"
 	elif _dienst_trein() != "":
-		_tip.text = "Deze %s rijdt zijn eigen dienst en is dicht · M = zelf met een %s rijden, op jouw spoor %d" % [rijden.trein.SOORTEN[_dienst_trein()][0], rijden.trein.SOORTEN[_dienst_trein()][0], rijden.rijweg.sp]
+		_tip.text = _dienst_tip()
 	elif poortje() != null:
 		_tip.text = "E = HS-Kaart scannen" if hs_kaart else ("E = kaartje scannen" if kaartje else "Je hebt een kaartje nodig · K = HS-Kaart pakken")
 	elif bij_automaat() and not hs_kaart and not kaartje:

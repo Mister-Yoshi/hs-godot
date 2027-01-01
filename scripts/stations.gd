@@ -6,6 +6,7 @@ extends RefCounted
 ##   de rest                        vlinderkap per eilandperron en een stationsgebouw naast het spoor
 ## Borden (borden/) zijn echte beelden van de site, gemaakt met tools/borden.mjs: naambord uit HS-Diensten, perronbord uit HS Reisinformatie.
 
+const Vertrekbord := preload("res://scripts/vertrekbord.gd")
 const Land := preload("res://scripts/landschap.gd")
 const Reizigers := preload("res://scripts/reizigers.gd")
 const Poortjes := preload("res://scripts/poortjes.gd")
@@ -235,6 +236,8 @@ func bord(naam: String, bestand: String, plek: Vector3, b: float, h: float, kijk
 		m.emission_energy_multiplier = gloed
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_tex[bestand] = m
+		if not Engine.is_editor_hint() and (bestand.begins_with("spoor-") or bestand.begins_with("overzicht-")):      # deze leven mee met de klok
+			Vertrekbord.nieuw(bestand, m)
 	var q := QuadMesh.new()
 	q.size = Vector2(b, h)
 	var mi := MeshInstance3D.new()

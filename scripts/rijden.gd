@@ -433,6 +433,23 @@ func _spring_uitleg() -> String:
 	return " · J = spring naar vlak voor %s" % haltes[halte]["naam"] if (haltes.size() > 2 or rijweg) and stopbord - pos > sprong() + 1500.0 else ""
 
 
+## Klaar voor vertrek: eerst de deuren dicht, zoals op de site; na 2,5 s laat de DMI de trein los.
+func deuren_en_weg() -> bool:
+	if fase != Fase.INSTAPPEN:
+		return false
+	if trein.route and trein.route.stroom and not trein.route.stroom.klaar():
+		zeg("De omgeving wordt nog gebouwd, even wachten…")
+		return false
+	if trein.koppeling_uit():
+		zeg("De koppeling is nog uit. K = koppeling in en boegdeuren dicht, daarna Enter")
+		return false
+	stuur({"hs3d": "snd"})
+	fase = Fase.DEUREN
+	_deur = 2.5
+	zeg("Deuren sluiten…")
+	return true
+
+
 func vertrek() -> void:
 	stuur({"hs3d": "hold", "on": 0})
 	fase = Fase.RIJDEN
@@ -466,6 +483,8 @@ func bericht(json: String) -> void:
 			_nieuw_beeld(String(m.get("d", "")))
 		"ready":
 			stuur({"hs3d": "beeld", "fps": 15})
+			if rijweg and rijweg.dienst.auto:
+				stuur({"hs3d": "auto", "on": 1})
 			# de DMI meldt zelf ready zodra HS Net echt geladen is (niet zelf vragen: dan kan HS Net nog leeg zijn)
 			if not klaar or fase == Fase.LADEN:
 				klaar = true
@@ -516,6 +535,8 @@ func bericht(json: String) -> void:
 			elif rijweg and not is_nan(haltes[halte].get("eind_na", NAN)):
 				pos = minf(pos, stopsein() + 1.0)
 			v = float(m.get("v", 0.0))
+			if rijweg and rijweg.dienst.auto and fase == Fase.RIJDEN:
+				hendel = clampi(roundi(float(m.get("lv", 0.0)) * 10.0) * 10, -100, 100)      # de machinist van de DMI houdt de hendel vast
 			pp = float(m.get("pp", 0.0))
 			niveau = String(m.get("lvl", ""))
 			kv = int(m.get("vs", 0))
@@ -574,6 +595,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if rijweg and rijweg.toets(e.keycode):
 		return
 	var oud := hendel
+	if rijweg and rijweg.dienst.auto and e.keycode in [KEY_W, KEY_UP, KEY_S, KEY_DOWN, KEY_X, KEY_B]:
+		rijweg.dienst.zet_auto(false)      # je pakt zelf de hendel
 	match e.keycode:
 		KEY_W, KEY_UP:
 			hendel = mini(100, hendel + 10)
@@ -586,16 +609,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		KEY_SPACE:
 			stuur({"hs3d": "ack"})
 		KEY_ENTER, KEY_KP_ENTER:
-			if fase == Fase.INSTAPPEN and trein.route and trein.route.stroom and not trein.route.stroom.klaar():
-				zeg("De omgeving wordt nog gebouwd, even wachten…")
-			elif fase == Fase.INSTAPPEN and trein.koppeling_uit():
-				zeg("De koppeling is nog uit. K = koppeling in en boegdeuren dicht, daarna Enter")
-			elif fase == Fase.INSTAPPEN:
-				# eerst de deuren dicht, zoals op de site: na 2,5 s laat de DMI de trein los
-				stuur({"hs3d": "snd"})
-				fase = Fase.DEUREN
-				_deur = 2.5
-				zeg("Deuren sluiten…")
+			deuren_en_weg()
 		KEY_P:
 			stuur({"hs3d": "pan", "on": 0 if pp > 0.5 else 1})
 		KEY_O:

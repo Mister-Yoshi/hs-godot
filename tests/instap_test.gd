@@ -64,7 +64,9 @@ func _initialize() -> void:
 	for tr in w.verkeer.treinen:
 		if tr["wacht"] or not t.SOORTEN.has(tr["rit"]["mt"]) or absf(tr["x"] + 101.0) > 300.0: continue
 		gevonden = true
-		l.plek = Vector3(tr["x"], w.verkeer._y(tr["s"], tr["x"]) + 2.4, 0.65); l._melding_t = 0.0; l._process(0.01)
+		l.plek = Vector3(tr["x"], w.verkeer._y(tr["s"], tr["x"]) + 2.4, 0.65);
+		if n.get_node("Route").wereld.hoogte(l.plek.x, l.plek.y, 0.9) < 0.5: l.plek.y -= 4.8
+		l._melding_t = 0.0; l._process(0.01)
 		var e := InputEventKey.new(); e.keycode = KEY_M; e.pressed = true; l._input(e)
 		ok(t.soort == tr["rit"]["mt"], "M naast een %s: nu rijd jij er zelf een (%s)" % [tr["rit"]["mt"], l._melding])
 		break

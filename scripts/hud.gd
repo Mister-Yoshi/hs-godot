@@ -10,7 +10,7 @@ const BLAUW := Color("4d7cff")
 const GROEN := Color("1fd38a")
 const GEEL := Color("ffc917")
 const VLAK := Color(0.024, 0.043, 0.094, 0.84)
-const TOETSEN := [["Rijden", [["W S", "hendel"], ["X", "hendel op nul"], ["B", "volle rem"], ["Spatie", "bevestigen"], ["Enter", "vertrek"], ["P", "stroomafnemer"], ["O", "deuren"], ["K", "koppeling"], ["U", "tweede stel"], ["M", "andere trein"], ["H", "hoorn"], ["T", "GSM-R"], ["J", "springen"], ["R", "opnieuw"]]],
+const TOETSEN := [["Rijden", [["W S", "hendel"], ["X", "hendel op nul"], ["B", "volle rem"], ["Spatie", "bevestigen"], ["Enter", "vertrek"], ["P", "stroomafnemer"], ["O", "deuren"], ["K", "koppeling"], ["U", "tweede stel"], ["M", "andere trein"], ["H", "hoorn"], ["T", "GSM-R"], ["J", "springen, klok vooruit"], ["Y", "machinist rijdt"], ["R", "opnieuw"]]],
 	["Te voet", [["E", "opstaan, gebruiken"], ["WASD", "lopen"], ["Shift", "rennen"], ["F", "alle deuren"], ["K", "HS-Kaart"], ["M", "andere trein"], ["C", "jezelf, vrije camera"], ["N", "ander uniform"], ["Esc", "muis los"]]],
 	["Altijd", [["C", "vrije camera"], ["V", "DMI groot"], ["Z", "volgend dagdeel"], ["Shift Z", "echte tijd"], ["G", "geluid"], ["Tab", "HUD aan of uit"], ["F1", "deze lijst"]]]]
 
@@ -127,7 +127,7 @@ func _kaart() -> void:
 		var q := Vector2(x + (20.0 + i * 15.0) * _s, y + 17.0 * _s)
 		draw_colored_polygon(PackedVector2Array([q + Vector2(5, 0) * _s, q + Vector2(17, 0) * _s, q + Vector2(12, 18) * _s, q + Vector2(0, 18) * _s]), [ROOD, BLAUW, Color("a5a8ab")][i])
 	var lijn: String = rijden.lijn if not (rijden.rit.get("rang")) else "Rangeren"
-	_t(Vector2(x + 78.0 * _s, y + 34.0 * _s), lijn + (" · 2 stellen" if rijden.dubbel else ""), 21.0, TEKST, true)
+	_t(Vector2(x + 78.0 * _s, y + 34.0 * _s), lijn + (" · 2 stellen" if rijden.dubbel else "") + (" · AUTO" if rijden.rijweg and rijden.rijweg.dienst.auto else ""), 21.0, TEKST, true)
 	if rijden.rijweg:
 		_t(Vector2(x, y + 34.0 * _s), rijden.rijweg.tijd(), 21.0, TEKST, true, HORIZONTAL_ALIGNMENT_RIGHT, b - 20.0 * _s)
 	y += 60.0 * _s
